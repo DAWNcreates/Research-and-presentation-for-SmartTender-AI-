@@ -1,0 +1,37 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+autonumber
+actor "Commercial" as C
+boundary "Page\nRecherche" as V
+control "JobMatch\nRouter" as API
+control "Worker IA" as W
+control "Matching\nEngine" as M
+database "Qdrant" as QD
+control "Profils CV\n(cache)" as P
+participant "API\nMistral" as LLM
+
+C -> V : fiche de poste + filtres
+V -> API : POST /job-match
+API -> API : extraire le texte du fichier
+API -> W : tâche (file ai), attente bornée
+W -> M : match(texte, CV)
+M -> M : exigences + technologies
+M -> M : encoder (MiniLM ONNX)
+M -> QD : passages les plus proches
+QD --> M : passages + cosinus
+M -> M : score hybride + verrou
+M --> W : candidats + preuves
+opt filtres renseignés
+  W -> P : profils du top-N
+  alt profil absent du cache
+    P -> LLM : texte du CV anonymisé
+    LLM --> P : JSON (âge, expérience…)
+  end
+  P --> W : profils
+  W -> W : appliquer les filtres
+end
+W --> API : résultat
+API --> V : 200 classement
+V --> C : profils, scores, preuves
+@enduml

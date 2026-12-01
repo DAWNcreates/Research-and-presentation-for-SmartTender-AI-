@@ -1,0 +1,35 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+|#FDEBDD|Commercial|
+|#EAF2FB|SmartTender AI|
+|Commercial|
+(A)
+:Consulter les appels d'offres\net l'explication du score;
+if (Répondre à l'appel d'offres ?) then (non)
+  stop
+else (oui)
+endif
+if (Base de CV à jour ?) then (non)
+  :Importer des CV;
+  |SmartTender AI|
+  :Valider, extraire et indexer les CV;
+else (oui)
+endif
+|Commercial|
+:Lancer le rapprochement\n(appel d'offres ou fiche de poste);
+|SmartTender AI|
+:Extraire les exigences et les technologies;
+:Rechercher les passages de CV les plus proches;
+:Calculer le score hybride\net appliquer le verrou technologique;
+if (Filtres saisis ?) then (oui)
+  :Anonymiser le CV et extraire\nson profil structuré (LLM);
+  :Appliquer les filtres;
+else (non)
+endif
+:Classer les profils avec leurs preuves;
+|Commercial|
+:Examiner le classement et les preuves;
+:Sélectionner les consultants à proposer;
+stop
+@enduml

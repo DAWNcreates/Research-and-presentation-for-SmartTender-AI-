@@ -1,0 +1,22 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+left to right direction
+actor "Commercial" as C
+rectangle "Gérer le référentiel de CV" {
+  usecase "Importer des CV" as I
+  usecase "Importer des fichiers\n(PDF, DOCX)" as I1
+  usecase "Importer un dossier complet" as I2
+  usecase "Importer depuis un lien" as I3
+  usecase "Consulter la liste des CV" as L
+  usecase "Télécharger un CV" as T
+  usecase "Supprimer un CV" as D
+}
+C --> I
+C --> L
+I1 --|> I
+I2 --|> I
+I3 --|> I
+T ..> L : <<extend>>
+D ..> L : <<extend>>
+@enduml

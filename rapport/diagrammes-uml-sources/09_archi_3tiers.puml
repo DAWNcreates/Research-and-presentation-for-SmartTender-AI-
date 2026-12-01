@@ -1,0 +1,31 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+top to bottom direction
+skinparam defaultFontSize 15
+rectangle "Niveau Présentation" as P #EAF2FB {
+  component "Navigateur : application React (Vite)" as UI
+  component "Nginx : fichiers statiques + proxy /api" as NG
+}
+rectangle "Niveau Application" as A #FFF3DD {
+  component "API REST FastAPI" as API
+  component "Celery Beat\n(ordonnanceur)" as B
+  component "Workers Celery\n(scraping, pipeline, support, ai)" as W
+}
+rectangle "Niveau Données" as D #E3F4F4 {
+  queue "Redis\n(files de messages)" as R
+  database "PostgreSQL\n(données structurées)" as PG
+  database "MinIO\n(documents)" as S3
+  database "Qdrant\n(vecteurs)" as QD
+}
+UI --> NG : HTTP
+NG --> API : /api
+API --> R : publication de tâches
+B --> R
+R --> W
+API --> PG
+API --> S3 : liens présignés
+W --> PG
+W --> S3
+W --> QD
+@enduml

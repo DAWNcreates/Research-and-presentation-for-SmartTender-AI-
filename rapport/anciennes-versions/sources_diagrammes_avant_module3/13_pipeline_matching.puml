@@ -1,0 +1,28 @@
+@startuml
+!include _style.iuml
+start
+partition "Indexation des CV (à l'import)" {
+  :Extraction du texte du CV (OCR si nécessaire);
+  :Identification du candidat (nom, intitulé);
+  :Découpage en passages\n(frontières de paragraphes, chevauchement);
+  :Embeddings MiniLM multilingue (ONNX, 384 dim.);
+  :Indexation dans Qdrant (collection cv_passages);
+}
+partition "Recherche (AO ou fiche de poste)" {
+  :Extraction des exigences\net des technologies requises;
+  :Vectorisation des exigences;
+  :Recherche des passages de CV les plus proches;
+  :Score hybride = 0,45 × similarité\n+ 0,35 × couverture + 0,20 × technologies;
+  if (Technologies requises attestées\nen nombre suffisant ?) then (non)
+    :Profil écarté (score 0, motif affiché);
+  else (oui)
+    :Profil conservé;
+  endif
+  if (Filtres saisis ?) then (oui)
+    :Profil structuré du CV\n(LLM sur texte anonymisé, mis en cache);
+    :Application des filtres\n(âge, expérience, certifications, langues…);
+  endif
+  :Classement + preuves (passages, termes trouvés);
+}
+stop
+@enduml

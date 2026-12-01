@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/input_pdfs/*.pdf
+data/output/*.json
+.pytest_cache/

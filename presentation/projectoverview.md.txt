@@ -1,0 +1,1088 @@
+# SmartTender AI: Project Overview
+
+**From a detected tender to a validated response file.**
+
+SmartTender AI is a full-stack platform built for Inetum Tunisie that automates the bid-response workflow. It watches public procurement portals, reads and scores each tender, ranks consultants' CVs against the tender's requirements, and produces the response documents. A person approves each document before it can leave the platform.
+
+This document describes the `ahmed` branch at commit `41e38ac`. Figures come from the code, the running stack and a test run on 2026-11-03, unless marked as recorded measurements.
+
+## Contents
+
+1. [The problem and the approach](#1-the-problem-and-the-approach)
+2. [Project at a glance](#2-project-at-a-glance)
+3. [What the platform does](#3-what-the-platform-does)
+4. [System architecture](#4-system-architecture)
+5. [AI models and how they are used](#5-ai-models-and-how-they-are-used)
+6. [Scoring and matching algorithms](#6-scoring-and-matching-algorithms)
+7. [Data layer](#7-data-layer)
+8. [REST API](#8-rest-api)
+9. [Frontend](#9-frontend)
+10. [Repository structure](#10-repository-structure)
+11. [Technology stack](#11-technology-stack)
+12. [Engineering techniques and code practices](#12-engineering-techniques-and-code-practices)
+13. [Quality and test results](#13-quality-and-test-results)
+14. [Running the project](#14-running-the-project)
+15. [Limits and next steps](#15-limits-and-next-steps)
+16. [Glossary](#16-glossary)
+
+---
+
+## 1. The problem and the approach
+
+Answering a public tender is slow, repetitive work, and mistakes can get a bid rejected:
+
+- Opportunities are spread across several portals, and many notices are irrelevant.
+- The requirements are buried in long documents, which are often scanned, multilingual or packed in archives.
+- Finding the right consultants means reading hundreds of CVs.
+- Each funder imposes its own document format, and an expert can be questioned on anything written in their CV.
+
+Three principles shape the design:
+
+| Principle | What it means in practice |
+|---|---|
+| **The pipeline must never block** | A failure in one source, request or worker is recorded and contained. The rest of the system keeps running. |
+| **AI improves results but is never required** | Every LLM step has a deterministic fallback. Without an API key the platform still works end to end. |
+| **A person decides, and everything is traceable** | Scores carry their evidence, selections are frozen, documents stay watermarked drafts until approved, and decisions are logged. |
+
+---
+
+## 2. Project at a glance
+
+| Measure | Value |
+|---|---|
+| Backend application code | 35,635 lines of Python |
+| Backend test code | 10,892 lines in 31 test files, 854 tests |
+| Frontend | about 9,200 lines of TypeScript/TSX, 1,813 lines of CSS |
+| REST API | 80 documented operations, plus `/metrics` |
+| Service modules | 36 |
+| Database | 21 application tables, 144 indexes, 19 Alembic migrations |
+| Background processing | 36 Celery tasks, 8 queues, 4 worker services, 1 scheduler |
+| Vector search | 4 Qdrant collections (384 dimensions, cosine) |
+| Deployment | 13 Docker Compose services, plus 3 optional |
+| Tender sources | TUNEPS, J360, and a local fixture source for development |
+
+---
+
+## 3. What the platform does
+
+The product follows four phases, and the dashboard shows live counts for each one.
+
+```mermaid
+flowchart LR
+    A["1. Detection<br/>Find, read and score tenders"] --> B["2. Matching<br/>Rank CVs against requirements"]
+    B --> C["3. Selection<br/>A person freezes and decides"]
+    C --> D["4. Dossier<br/>Generate, check, approve, export"]
+    D -. "Approved text improves later drafts" .-> B
+```
+
+### Phase 1: Detection
+
+**Three entry points, one pipeline.** However a tender arrives, it follows the same sequence.
+
+| Entry point | Endpoint | Behaviour |
+|---|---|---|
+| Manual scrape | `POST /scrape` | Filtered search with one isolated task per source. Returns `202` immediately. |
+| Manual upload | `POST /upload` | PDF, DOCX or HTML up to 25 MB, validated before acceptance. |
+| Scheduled scrape | `/schedules` | Cadences can be edited from the UI without a restart. |
+
+**Sources**
+
+| Source | Access method | Status |
+|---|---|---|
+| **TUNEPS** (Tunisian public procurement) | Angular app rendered in Chromium with Playwright, because there is no static HTML or stable JSON endpoint | Public listing readable without credentials. Full notices need a TUNTRUST certificate. |
+| **J360** (paid aggregator) | Login captured once in a real browser, then a JSON API over `httpx` with token renewal | Needs a subscription. Reported as unavailable with the reason when not configured. |
+| **Fixture** | Local deterministic files | Development and tests only. |
+
+**Processing steps**
+
+1. **Validation (uploads).** Six checks run cheapest first: filename, size while reading, true MIME type from magic bytes, extension agreement, file structure, and active content such as macros, JavaScript or auto-actions. A rejected file is never stored or queued.
+2. **Deduplication.** Three stages run in order: canonical URL and portal ID, content hash, then lexical similarity (threshold 0.92) against a bounded candidate window. Duplicates are rejected but recorded, so the UI can show "seen on N portals".
+3. **Storage.** A UUID4 identifies the tender everywhere. Original files go to MinIO and metadata to PostgreSQL.
+4. **Text extraction.** Handles PDF, DOCX, HTML, XLSX, ZIP and 7z. PDF pages use the digital text layer first. OCR runs only on pages that yield fewer than 120 characters.
+5. **Relevance scoring.** A weighted, explainable score with a veto for out-of-scope work (see [section 6](#6-scoring-and-matching-algorithms)).
+6. **Enrichment.** A promising tender's own notice page is fetched and the tender is scored again on the fuller text.
+7. **Indexing.** Text is split into passages, embedded and stored in Qdrant.
+8. **Notifications.** A user is notified only when a tender matches their interests and relevance floor and they are under their daily cap. Delivery is in-app and by email, with immediate, daily or weekly cadence.
+
+### Phase 2: Matching
+
+**CV import** (`POST /cvs`) validates and stores the file, then runs this sequence:
+
+| Step | Method |
+|---|---|
+| Extract text | The same digital-then-OCR extractor used for tenders |
+| Identify the person | Rules with a fallback: name, then headline, then filename |
+| Extract criteria | Conservative rules for technologies, languages, education and certifications |
+| Build a career timeline | Regular expressions anchored on date ranges |
+| Index passages | Local embedding model and Qdrant |
+
+**There are two ways to search:**
+
+- **Rank CVs against a tender** (`GET /tenders/{id}/candidates`): who fits this dossier?
+- **Search profiles directly** (`POST /profiles/search`): who do we have who does X? A job description can also be converted into search filters (`POST /profiles/job-description`).
+
+Every result shows matched and missing technologies, the sub-scores, and the CV passages that produced the score.
+
+### Phase 3: Selection
+
+`POST /tenders/{id}/shortlist` freezes a ranking into a shortlist that can be audited:
+
+- The ranking is **recomputed on the server**, so the record doesn't depend on what the browser sent.
+- The capture keeps **refused profiles** as well, along with the requirements and weights in force.
+- A person retains or rejects each profile, and each decision records who made it, when, and an optional note.
+- Validation **locks** the shortlist. It never turns an undecided profile into a rejection, because "not examined" and "examined and refused" are different facts.
+- Labels and scores are copied into the shortlist, so re-importing a CV can't rewrite what the validator saw.
+
+### Phase 4: Dossier
+
+Documents can be generated only from retained profiles on a validated shortlist.
+
+| Document | Scope | Format | How it is produced |
+|---|---|---|---|
+| **Adapted CV** | Per retained profile | `.docx` | Deterministic template fill, with optional LLM reformulation |
+| **Expert sheet** | Per retained profile | `.docx` | Deterministic template fill |
+| **Compliance matrix** | Per dossier | `.docx` | Fully deterministic, no model |
+| **Cover letter** | Per dossier | `.docx` | LLM draft with a deterministic fallback |
+| **Commercial proposal** | Per dossier | `.pptx` and PDF | Built from stored records. Four prose fields can be rewritten on instruction. |
+
+**Lifecycle of a document:**
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: generate, watermarked
+    draft --> approved: approve, re-rendered without watermark
+    draft --> superseded: reject, with a reason
+    approved --> [*]: exported in the ZIP
+```
+
+- **Templates are data.** Users upload a `.docx` or `.pptx` with named placeholders. Placeholders are checked against a catalogue at upload (CV 19, expert sheet 19, matrix 13, letter 10, proposal 45), and templates are versioned, so a new funder format needs no code change.
+- **Automatic quality control.** The rendered file is checked for format, prompt leakage, completeness and coherence. Blocking issues in a section revert it to the source text, with at most two passes.
+- **Human approval.** Approval re-renders the document without the watermark and without calling the model again, so the signed wording doesn't change.
+- **Export.** `POST /shortlists/{id}/export` packages approved documents only, in a ZIP with a `MANIFESTE.txt` stating each document's template, version, approver and drafting mode. It returns a time-limited link.
+- **Audit.** `GET /shortlists/{id}/audit` returns the selection, the documents and the event log for a dossier.
+
+**Supporting knowledge:**
+
+- **Project references:** a catalogue of past work, recalled by similarity as evidence for proposals.
+- **Prospect research:** an AI agent that builds a sourced profile of the buyer (see [section 5.5](#55-the-prospect-research-agent)).
+- **Budget context:** the proposal computes `person-days covered = buyer's announced budget / average day rate` from `config/pricing.yaml`. The platform doesn't propose a price; pricing stays a human decision.
+
+### Operations features
+
+| Feature | Where |
+|---|---|
+| Source health, success rates, circuit-breaker state and reset | Sources & santé screen |
+| Scoring profile, reload and re-score | Administration screen |
+| Rejected duplicates, with the reason | Administration screen |
+| Searchable audit log | Administration screen |
+| Connector diagnostics, including a dry run that writes nothing | `smarttender-admin` CLI |
+
+---
+
+## 4. System architecture
+
+### 4.1 Overview
+
+```mermaid
+flowchart TB
+    Browser["Browser<br/>React dashboard"] --> Nginx["frontend<br/>nginx: static files and /api proxy"]
+    Nginx --> API["api<br/>FastAPI"]
+
+    API --> PG[("PostgreSQL<br/>facts, audit, schedules")]
+    API --> Minio[("MinIO<br/>original and generated files")]
+    API --> Redis[("Redis<br/>broker, results, rate limits")]
+    API -. "letters and approvals" .-> Qdrant
+    API -. "letters, optional" .-> LLM
+
+    Beat["beat<br/>database-backed scheduler"] --> Redis
+    Beat --> PG
+
+    Redis --> WS["worker-scraping<br/>concurrency 2, Chromium"]
+    Redis --> WP["worker-pipeline<br/>concurrency 8"]
+    Redis --> WU["worker-support<br/>concurrency 4, OCR, email"]
+    Redis --> WA["worker-ai<br/>concurrency 1, embedding model"]
+
+    WS --> Portals["TUNEPS and J360"]
+    WU --> Mail["Mailpit, dev SMTP"]
+    WA --> Qdrant[("Qdrant<br/>vector index")]
+    WA --> Models["ONNX model files"]
+    WA -. "optional" .-> LLM["LLM provider API"]
+    WU -. "optional" .-> LLM
+
+    WS --> PG
+    WP --> PG
+    WU --> PG
+    WA --> PG
+    WS --> Minio
+    WP --> Minio
+    WU --> Minio
+```
+
+The API accepts requests and delegates heavy work to workers. Matching, profile search, CV rewording, project-reference recall and prospect research run as Celery tasks on `worker-ai` while the API waits for the result. Two paths are exceptions: generating a cover letter and approving a document run in the API process, which loads the embedding model there (see [limit 6](#current-gaps)).
+
+### 4.2 Containers
+
+| Service | Image | Memory limit | Role |
+|---|---|---|---|
+| `postgres` | postgres:16-alpine | 1 GB | Relational data |
+| `redis` | redis:7-alpine | 512 MB | Celery broker and results, rate limiting, circuit-breaker state |
+| `minio` | minio RELEASE.2025-09-07 | 1 GB | Object storage |
+| `qdrant` | qdrant v1.19.0 | 1 GB | Vector index |
+| `mailpit` | mailpit v1.30.6 | 256 MB | Captures development email |
+| `migrate` | application image | 512 MB | Runs `alembic upgrade head`, then exits |
+| `api` | application image | 768 MB | REST API |
+| `frontend` | nginx 1.27-alpine | 128 MB | Static bundle and API proxy |
+| `worker-scraping` | application image with Chromium | 1.5 GB | Portal access |
+| `worker-pipeline` | application image | 2 GB | Parsing, scoring, default tasks |
+| `worker-ai` | application image | 2 GB | Embedding and model-bound tasks |
+| `worker-support` | application image | 1.5 GB | OCR, notifications, maintenance |
+| `beat` | application image | 384 MB | Task scheduling |
+| `flower` (optional) | application image | 384 MB | Celery monitoring |
+| `prometheus` (optional) | prometheus v3.13.1 | 512 MB | Metrics |
+| `grafana` (optional) | grafana 13.1.1 | 512 MB | Dashboards |
+
+The API, workers and scheduler share one image and differ only by command. A separate build stage adds Chromium, so only the scraping worker carries it.
+
+### 4.3 Queues
+
+Work is split by **resource profile**, not by feature, so a slow portal can't hold up uploads.
+
+| Queue | Served by | Profile |
+|---|---|---|
+| `scraping` | worker-scraping | Network-bound, long, bursty |
+| `parsing` | worker-pipeline | CPU-bound, main throughput |
+| `scoring` | worker-pipeline | Cheap and fast |
+| `default` | worker-pipeline | General |
+| `ai` | worker-ai | Model-bound, one process only |
+| `ocr` | worker-support | CPU- and memory-heavy |
+| `notifications` | worker-support | Waits on SMTP |
+| `maintenance` | worker-support | Periodic housekeeping |
+
+`worker-ai` stays at concurrency 1 because of how Celery forks. Each process loads its own copy of the 470 MB model, and the project recorded 3.7 GB of duplicated weights and a crashed host when this work ran at concurrency 8. Priorities let interactive searches run ahead of batch indexing on that single process.
+
+### 4.4 Life of a tender
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User or schedule
+    participant A as API or scraper
+    participant D as PostgreSQL and MinIO
+    participant P as Pipeline tasks
+    participant Q as Qdrant
+    participant N as Notifications
+
+    U->>A: Upload or scrape
+    A->>A: Validate and deduplicate
+    A->>D: Store file and tender row
+    A->>P: Publish process_tender, after commit
+    A-->>U: 202 Accepted
+    P->>D: download_documents, if any
+    P->>D: extract_tender_text, with OCR where needed
+    P->>Q: index_tender
+    P->>D: score_tender
+    alt Promising and not yet enriched
+        P->>P: enrich_tender, then extract and score again
+    else Out of scope
+        P->>D: Mark complete
+    else Otherwise
+        P->>N: dispatch_tender_notifications
+    end
+```
+
+Publishing happens **after the database commit**. Redis is faster than a PostgreSQL commit, so publishing earlier could let a worker look for a row that isn't visible yet.
+
+### 4.5 Connector framework
+
+Adding a source means adding a YAML file and a package with a registered class. A connector author implements four methods: `fetch`, `parse`, `validate` and `normalize`. `BaseConnector.run()` provides everything else and turns failures into recorded outcomes instead of exceptions.
+
+```mermaid
+flowchart TD
+    Start([run]) --> Pre{"Enabled, with credentials?"}
+    Pre -- no --> Skip[Skipped]
+    Pre -- yes --> CB{"Circuit closed?"}
+    CB -- no --> Skip
+    CB -- yes --> Fetch[Fetch a page]
+    Fetch --> Parse[Parse records]
+    Parse --> Guard{"Guard selector matched?"}
+    Guard -- no --> Broken["SelectorBrokenError<br/>alert and stop"]
+    Guard -- yes --> Item["Validate and normalize each record"]
+    Item -- "one record fails" --> Log[Record the failure, continue]
+    Item --> More{"More pages and time left?"}
+    Log --> More
+    More -- yes --> Fetch
+    More -- no --> Done([Outcome])
+    Broken --> Done
+    Skip --> Done
+```
+
+All outbound HTTP goes through one client that handles timeouts, retries with exponential backoff and jitter, `Retry-After`, a distributed Redis rate limiter, `robots.txt`, a circuit breaker, optional proxies and SSRF checks.
+
+A scraping job has **no Celery chord**, on purpose. A chord's callback is skipped if any member fails, so one broken portal would suppress the results of the healthy ones. Each connector task folds its counters into the job row, and the database derives the final status, such as `partial`.
+
+### 4.6 Scheduled maintenance
+
+These tasks are pinned in code so an operator can't switch off the loops that keep the pipeline consistent. Times are UTC.
+
+| Task | Cadence | Purpose |
+|---|---|---|
+| `collect_queue_metrics` | 30 s | Publishes queue depth |
+| `reconcile_stuck_jobs` | 10 min | Closes jobs whose worker died |
+| `flush_pending_notifications` | 10 min | Sends notifications created during a broker outage |
+| `requeue_stalled_tenders` | 15 min | Requeues tenders that were committed but never enqueued |
+| `sync_source_registry` | 30 min | Reconciles connector YAML with the database |
+| `check_connector_health` | 1 h | Flags sources that have gone quiet |
+| `close_expired_tenders` | 1 h | Closes tenders past their deadline |
+| `purge_old_logs` | Daily | Applies log retention |
+| `send_digests` | Daily 07:00, Monday 07:30 | Sends daily and weekly digest emails |
+| `purge_expired_tenders` | Weekly | Applies tender retention |
+
+User-defined scraping schedules live in the `schedules` table. A custom `DatabaseScheduler` polls a one-row sentinel and reloads only when it changes, so edits apply without restarting anything.
+
+---
+
+## 5. AI models and how they are used
+
+### 5.1 Summary
+
+| Model or engine | Type | Runs | Used for | Default state |
+|---|---|---|---|---|
+| **Tesseract OCR** (`fra+eng+ara`) | OCR engine | Locally, in the worker container | Reading scanned pages in French, English and Arabic | On |
+| **paraphrase-multilingual-MiniLM-L12-v2** | Sentence embedding, 384 dimensions, about 470 MB as ONNX | Locally on CPU, mainly on `worker-ai` | Semantic search, matching, recall, faithfulness checks | On once the model files are downloaded |
+| **all-MiniLM-L6-v2** | Sentence embedding, 384 dimensions, about 90 MB as ONNX | Locally on CPU | Optional deduplication backend, and the baseline for the model comparison | **Off** (deduplication uses a lexical backend) |
+| **mistral-small-latest** | Hosted LLM | Mistral API | OCR repair, requirement extraction, CV rewording, cover letters, proposal rewriting | **Off** without an API key |
+| **Agent LLM** (configurable) | Hosted or self-hosted LLM with tool calling | Any OpenAI-compatible endpoint | Prospect research | **Off** without an API key |
+
+**Much of the platform deliberately doesn't use AI.** Relevance scoring, default deduplication, CV criteria, the career timeline, the compliance matrix and the document QA checks are all rule-based and reproducible.
+
+### 5.2 Local embeddings
+
+Implemented in `backend/app/services/embeddings.py` with **ONNX Runtime** and the Hugging Face **tokenizers** library. Avoiding PyTorch keeps the dependency much smaller.
+
+| Aspect | Implementation |
+|---|---|
+| Inference | CPU provider, one intra-op thread, batches of 32, maximum 256 tokens |
+| Pooling | Mean pooling over non-padding tokens, then L2 normalisation, so a dot product equals a cosine |
+| Input | Raw text, because normalisation is irreversible |
+| Chunking | 1,200 characters with 150 overlap, minimum 80, cut at paragraph or sentence boundaries, keeping the source document name |
+| Loading | One copy per process, preloaded when `worker-ai` starts |
+| Readiness | The container is healthy only after the model is really in memory (`/tmp/smarttender-ai-ready`) |
+| Point IDs | UUID5 of owner and position, so re-indexing overwrites instead of duplicating |
+
+**Why this model:** on ten French procurement pairs, the English model scored unrelated pairs at 0.166 on average and this one at 0.042, while matching pairs scored about 0.49 on both. The model's advantage is recognising when two texts have nothing to do with each other. *(Recorded measurement.)*
+
+### 5.3 Retrieval: the four vector collections
+
+| Collection | Contents | Used for | Rules |
+|---|---|---|---|
+| `tender_passages` | Passages of tenders | Tender search and context | Rebuildable from PostgreSQL |
+| `cv_passages` | Passages of CVs | Matching and profile search | Tenant filter applied inside the query |
+| `past_responses` | Text of **approved** documents only | RAG: offered to the LLM as **style, never as facts** | Similarity floor 0.35, at most 3 passages |
+| `project_references` | Past projects | Evidence for proposals | Similarity floor 0.45, at most 3 results; the client's name is never indexed |
+
+This closes a feedback loop: an approved dossier is indexed, recalled when a similar tender appears, and offered as a style example for the next draft. Every rewording is still checked against the consultant's own CV.
+
+### 5.4 Where the LLM is called
+
+Calls are plain HTTP to a `/chat/completions` endpoint, with temperature 0 and a 30-second timeout. Prompts are in French.
+
+| Function | Purpose | Data class | Max output tokens | If rejected or unavailable |
+|---|---|---|---|---|
+| `refine_ocr_text` | Repairs scanned text (`ocr` or `mixed` extractions only) | Tender | 4,000 | Keeps the OCR text. Output shorter than 75% of the input counts as a summary and is refused. |
+| `structure_requirements` | Reads requirements into structured fields during matching and job-description search | Tender | 900 | Uses the technology lexicon only |
+| `adapt_experiences` | Rewords CV missions in the tender's vocabulary (opt-in per generation) | CV | 2,000 | Keeps the source text for that passage |
+| `compose_letter` | Writes the cover letter | CV | 900 | Refuses the whole letter and produces a deterministic one |
+| `refine_deck` | Rewrites one proposal field on instruction | Tender | 600 | Keeps the original and records the refused term |
+
+**Three locks protect data before any call:**
+
+1. **Scope.** `SMARTTENDER_LLM__SCOPE` decides what may be sent: `off`, `tenders` (the default) or `tenders_and_cvs`. Unknown kinds fail closed. With the default scope, CV rewording and cover letters don't call the model and use their deterministic path.
+2. **Redaction.** Known names, emails, phones, addresses, social profiles, birth dates and ID numbers are replaced by typed placeholders such as `[NOM]` and `[EMAIL]`. Technologies and amounts are preserved.
+3. **Bounds.** Input is capped at 12,000 characters, with a timeout and a token limit per call. Token counts and the model name are read from each response and logged.
+
+**Anti-invention guards.** The rule is enforced in code, not just requested in the prompt. Every rewording is checked against its source:
+
+| Guard | Mechanism | Effect |
+|---|---|---|
+| Technologies | 87-term lexicon: any term absent from the source | Rejected |
+| Acronyms | Any capitalised acronym absent from the source | Rejected |
+| Years | Any year absent from the source | Rejected |
+| Semantic support | Each sentence compared with its best match in the source | Below 0.22 rejected, 0.22 to 0.45 flagged for the reviewer |
+
+The semantic thresholds are deliberately modest. In recorded measurements only 0.064 separated an invented claim (0.176) from a faithful compression (0.257), which is too narrow for a strict gate. Language-independent checks do the hard rejection, because the corpus is largely English and the output is French.
+
+The cover letter takes a stricter approach. The model receives only what the letter is allowed to claim, and gaps are withheld from the prompt entirely, because a model told "don't claim RGAA" tends to write about RGAA.
+
+**Model choice.** The platform's thresholds were calibrated on `mistral-small-latest`. The provider can still be changed, because the client speaks the OpenAI-style protocol. Presets exist for OpenAI, Anthropic, Mistral, OpenRouter and Ollama. Keys resolve in this order: the organisation's stored key, then the environment, then the deterministic path.
+
+### 5.5 The prospect research agent
+
+This is the platform's one true agent: **the model chooses its next action** in a loop, rather than answering a single prompt.
+
+```mermaid
+sequenceDiagram
+    participant S as SmartTender
+    participant M as LLM
+    participant W as Web
+    S->>M: Research this buyer. Tools: recherche_web, ouvrir_page
+    loop Up to 8 iterations and 40,000 tokens
+        M->>S: Choose a tool
+        S->>W: Run the search or open the page
+        W-->>S: Result
+        S-->>M: Tool result
+    end
+    M-->>S: JSON dossier, each fact with its source URL
+    S->>S: Check that a page really named the buyer
+```
+
+| Aspect | Implementation |
+|---|---|
+| Tools | `recherche_web` (search) and `ouvrir_page` (open a URL, 6,000 characters kept) |
+| Tool protocols | Native OpenAI-style tool calling, with a JSON-action fallback for models without it. The protocol used is recorded. |
+| Search providers | Tavily or Brave with a key, otherwise Wikipedia, which needs none. DuckDuckGo must be chosen explicitly because it returned an anti-bot page when measured. |
+| Sourcing | Every fact must carry its source URL |
+| Identity check | A page must contain the buyer's distinctive name as a **contiguous phrase**. This was added after the agent reported a real consultancy's facts as those of a fictional prospect. |
+| Stop reason | `complete`, `iterations`, `tokens`, `failed` or `entity_not_found`, stored with the dossier, so a partial result is never presented as finished |
+
+### 5.6 The OCR pipeline
+
+```mermaid
+flowchart LR
+    A[PDF page] --> B{"Text layer has at least 120 characters?"}
+    B -- yes --> C[Keep digital text]
+    B -- no --> D["pypdfium2<br/>rasterise at 200 DPI"]
+    D --> E["OpenCV<br/>median blur, adaptive threshold"]
+    E --> F["Tesseract<br/>fra+eng+ara"]
+    F --> G["Optional LLM repair"]
+    C --> H[Stored text]
+    G --> H
+```
+
+The decision is made **per page**, because tender files often combine a digital cover with scanned annexes. Limits: 120 pages read, 20 pages of OCR, 200,000 characters per document and 500,000 per tender. Archives are limited to 60 members, 200 MB and a nesting depth of 2.
+
+---
+
+## 6. Scoring and matching algorithms
+
+### 6.1 Tender relevance score
+
+Configured in `backend/config/scoring.yaml` (profile version `2026.3`). This score is rule-based and uses no AI model.
+
+| Criterion | Weight | Basis |
+|---|---|---|
+| `field_of_work` | 0.38 | Inetum's service catalogue, with separate vocabularies for scoring and portal search |
+| `deadline_proximity` | 0.22 | Best between 12 and 45 days; under 5 days is treated as unrealistic |
+| `keywords` | 0.13 | Weighted positive terms, plus blocking terms that act as a veto |
+| `location` | 0.13 | Preferred countries |
+| `budget` | 0.09 | Best between 250,000 and 5,000,000 |
+| `organization` | 0.05 | Preferred buyers |
+| `cpv_similarity`, `historical_success`, `procurement_type` | 0.00 | Implemented, weight kept at zero for now |
+
+```text
+score = sum(weight x value) / sum(weights of criteria that produced a value)
+```
+
+| Band | Condition |
+|---|---|
+| `highly_relevant` | score of 0.75 or more |
+| `relevant` | score of 0.50 or more |
+| `low_relevance` | below 0.50 |
+| `out_of_scope` | a blocking keyword matched |
+
+Important properties:
+
+- **Missing data doesn't penalise.** A criterion with no data leaves the denominator, so a portal that doesn't publish budgets isn't punished for it.
+- **Explainable and reproducible.** Each criterion returns a sentence of explanation, and the breakdown, weights and profile version are saved with every score.
+- **Word-boundary matching.** Substring matching once fired `.NET` on a buyer named "Khazanet" and `SI` inside "assimilés".
+
+### 6.2 CV matching against a tender
+
+```text
+score = 0.45 x similarity + 0.35 x coverage + 0.20 x technology_ratio
+```
+
+| Signal | Definition |
+|---|---|
+| `similarity` | Average cosine of the candidate's best passage for each requirement they match |
+| `coverage` | Requirements with evidence at or above 0.45, divided by all requirements |
+| `technology_ratio` | Required technologies evidenced in the CV, divided by all required technologies |
+
+**The veto.** A candidate below a minimum number of required technologies scores zero, however well their CV reads.
+
+```text
+minimum = 1                                     if 3 or fewer technologies are required
+minimum = max(1, min(3, round(required / 8)))   otherwise
+```
+
+**Why this is hybrid.** Embedding similarity alone doesn't separate candidates well. In recorded measurements over 344 CVs, the best-passage median was 0.635 in domain and 0.603 out of domain, and the highest out-of-domain score (0.752) beat the highest in-domain score (0.715). Chunk-level cosine measures writing register as much as competence, so discrimination comes from the veto and coverage.
+
+Other techniques used:
+
+- One vector search **per requirement**, with up to 200 hits, rather than one averaged vector for the whole tender.
+- Each requirement counts once per candidate, so repetition doesn't inflate a score.
+- Boilerplate such as letterheads and page furniture is filtered out.
+- Ambiguous terms are checked in context: "Java" in "Central Java" doesn't count as the language.
+- Weights are versioned (`match-v1`) and saved with shortlists.
+- `backend/scripts/evaluer_matching.py` measures separation and veto rate using candidates who should not match.
+
+### 6.3 Direct profile search
+
+```text
+score = 0.55 x semantic + 0.15 x languages + 0.15 x education + 0.15 x certifications
+```
+
+Technologies are a **hard filter**, because a recruiter chose them deliberately. Languages, education and certifications only affect ranking, because recorded measurements show few CVs state them (21% for language, 10% for a recognised certification). A silence isn't evidence of absence. Weights for criteria the recruiter didn't request move to the semantic score.
+
+---
+
+## 7. Data layer
+
+**The main rule: bytes in MinIO, facts in PostgreSQL, and Qdrant as a rebuildable index.** Losing Qdrant costs a re-index, never a document.
+
+### 7.1 Main relationships
+
+```mermaid
+erDiagram
+    SOURCES ||--o{ TENDERS : discovers
+    SOURCES ||--o{ CONNECTOR_RUNS : records
+    SCHEDULES ||--o{ SCRAPING_JOBS : triggers
+    SCRAPING_JOBS ||--o{ CONNECTOR_RUNS : "fans out to"
+    TENDERS ||--o{ TENDER_DOCUMENTS : has
+    TENDERS ||--o{ TENDER_SCORES : "scored by"
+    TENDERS ||--o{ DUPLICATE_RECORDS : absorbed
+    TENDERS ||--o{ NOTIFICATIONS : announces
+    TENDERS ||--o{ SUBMISSIONS : "bid on"
+    TENDERS ||--o{ PROSPECT_DOSSIERS : researched
+    TENDERS ||--o{ SHORTLISTS : "frozen into"
+    SHORTLISTS ||--o{ SHORTLIST_ENTRIES : contains
+    CVS ||--o{ SHORTLIST_ENTRIES : "appears in"
+    SHORTLISTS ||--o{ GENERATED_DOCUMENTS : produces
+    SHORTLIST_ENTRIES ||--o{ GENERATED_DOCUMENTS : "is the subject of"
+    CVS ||--o{ GENERATED_DOCUMENTS : "feeds"
+    DOCUMENT_TEMPLATES ||--o{ GENERATED_DOCUMENTS : renders
+```
+
+`user_preferences`, `project_references`, `api_credentials`, `execution_logs` and `schedule_change_sentinel` stand alone, with no foreign keys.
+
+### 7.2 Tables
+
+| Table | Cols | Purpose | Notable columns |
+|---|---|---|---|
+| `tenders` | 53 | The central record | UUID `id`, `canonical_url`, `raw_sha256`, `text_sha256`, `deadline`, `extracted_text`, `pipeline_state`, `relevance_score`, `relevance_band`, `seen_on_sources`, `cpv_codes` |
+| `tender_documents` | 14 | Attachments | `storage_key`, `sha256`, `status` |
+| `tender_scores` | 11 | Scoring history | `score`, `band`, `breakdown`, `weights`, `profile_version` |
+| `duplicate_records` | 14 | Evidence for rejected duplicates | `strategy`, `similarity`, `canonical_tender_id` |
+| `sources` | 32 | Connector registry and health | `health`, `circuit_state`, `consecutive_failures`, `consecutive_empty_runs`, `config_checksum` |
+| `scraping_jobs` | 23 | One scraping request | `trigger`, `status`, `filters`, success and failure counters |
+| `connector_runs` | 27 | One source in one job | `items_found`, `items_ingested`, `http_retries`, `error_type` |
+| `schedules` | 29 | Editable cadences | `interval_seconds`, cron fields, `expire_seconds`, `skip_if_running`, `next_run_at` |
+| `schedule_change_sentinel` | 2 | Tells the scheduler to reload | `last_update` |
+| `cvs` | 24 | Imported CVs | `tenant_id`, `extracted_text`, `display_name`, `headline`, `criteria`, `structure` |
+| `shortlists` | 18 | Frozen selection | `status`, `requirements`, `required_technologies`, `weights`, `validated_by` |
+| `shortlist_entries` | 21 | One candidate in a selection | `rank`, `score`, `similarity`, `coverage`, `technology_ratio`, `vetoed`, `evidence`, `decision`, `decided_by` |
+| `document_templates` | 19 | Template library | `key`, `kind`, `funder`, `version`, `is_active`, `variables` |
+| `generated_documents` | 32 | Produced documents | `kind`, `version`, `status`, `watermarked`, `adaptation`, `qa`, `approved_by`, `render_context`, `refinements`, `pdf_storage_key` |
+| `project_references` | 23 | Past projects | `client_label`, `client_nameable`, `client_name`, `outcome`, `technologies` |
+| `prospect_dossiers` | 20 | Agent results | `facts`, `trace`, `entity_confirmed`, `stop_reason`, `protocol`, `tokens_in`, `tokens_out` |
+| `api_credentials` | 14 | Organisation API keys | `purpose`, `provider`, `secret` (encrypted), `hint` |
+| `notifications` | 15 | In-app and email messages | `channel`, `status`, `match_reason`, `attempts` |
+| `user_preferences` | 26 | Targeting per user | `sectors`, `keywords`, `excluded_keywords`, `min_score`, `digest_frequency`, `max_notifications_per_day` |
+| `submissions` | 19 | Bid outcomes | `status`, `outcome`, `bid_amount`, `winning_amount`, `winner_name` |
+| `execution_logs` | 18 | Queryable audit trail | `event`, `stage`, `tender_id`, `job_id`, `correlation_id`, `actor`, `context` |
+
+### 7.3 Design decisions
+
+| Decision | Why |
+|---|---|
+| **UUID4 master identifier** | The same value names the MinIO object, drives Celery tasks and appears in logs, which makes replayed tasks safe |
+| **`SET NULL` on most audit links** | Purging a tender or deleting a CV must not erase the record that a person made a decision |
+| **`CASCADE` only for owned children** | Attachments, scores, duplicate evidence, notifications, connector runs and shortlist entries |
+| **Copied values** | `tender_title`, `label` and `template_version` survive later changes to their source |
+| **Deferred `extracted_text`** | It can hold hundreds of kilobytes, so listing queries don't load it |
+| **`tenant_id` on organisation data** | Filtered in the query. Another organisation's resource returns `404`, so its existence isn't revealed. |
+| **Two engines** | `asyncpg` for the API, `psycopg3` for the synchronous workers |
+| **Portable column types** | The ORM also runs on in-memory SQLite, for tests without infrastructure |
+
+### 7.4 Indexes and constraints
+
+- **144 indexes** in total, with the `pg_trgm` extension enabled.
+- **5 GIN indexes:**
+  - `tenders.title` and `tenders.buyer`: fuzzy text search with trigrams
+  - `tenders.cpv_codes`: array search
+  - `tenders.extracted_text`: French full-text search
+  - `cvs.criteria`: JSONB search on CV criteria
+- **5 unique constraints:** `schedules(name)`, `tenders(canonical_url)`, `tender_documents(tender_id, sha256)`, `document_templates(tenant_id, key, version)`, `api_credentials(tenant_id, purpose)`.
+- **18 foreign keys**, with explicit `ON DELETE` behaviour.
+
+### 7.5 Migrations
+
+Managed with Alembic, in one linear chain of 19 revisions, applied automatically by the `migrate` service.
+
+| # | Revision | Subject |
+|---|---|---|
+| 1 | `0001` | Initial schema |
+| 2 | `0f0ac0e85b38` | CVs |
+| 3 | `0a1b2c3d4e5f` | CV extraction |
+| 4 | `0b2c3d4e5f60` | CV tenant |
+| 5 | `0c3d4e5f6071` | CV folder |
+| 6 | `0d4e5f607182` | CV identity |
+| 7 | `0e5f60718293` | CV criteria |
+| 8 | `0f60718293a4` | Shortlists |
+| 9 | `1071829304b5` | Document templates |
+| 10 | `11829304b5c6` | CV structure |
+| 11 | `1229304b5c6d` | Generated documents |
+| 12 | `1329304b5c6e` | Document adaptation |
+| 13 | `1429304b5c6f` | Document approval |
+| 14 | `1529304b5c70` | Document QA |
+| 15 | `1629304b5c71` | Project references |
+| 16 | `1729304b5c72` | Prospect dossiers |
+| 17 | `1829304b5c73` | API credentials |
+| 18 | `1929304b5c74` | Deck PDF |
+| 19 | `2029304b5c75` | Deck refinement |
+
+### 7.6 Other stores
+
+| Store | Contents | Details |
+|---|---|---|
+| **MinIO** | Original tenders, attachments, CVs, templates, generated documents, export archives | Private bucket `smarttender-documents`, deterministic keys such as `tenders/2026/11/03/<uuid>/<file>`, time-limited presigned download links |
+| **Qdrant** | 4 collections | 384 dimensions, cosine, with payload indexes on `tenant_id`, `owner_id` and `priority` |
+| **Redis** | Celery broker and results, rate-limit buckets, circuit-breaker state | Append-only persistence, and `noeviction` so a full queue causes a visible error instead of lost tasks |
+
+---
+
+## 8. REST API
+
+FastAPI generates interactive documentation at `http://localhost:8000/docs`. Authentication uses the `X-API-Key` header. Heavy operations return `202 Accepted` and a resource to poll.
+
+Errors share one shape with a stable `code`, so clients can branch on the code while people read the message. Unhandled errors return a generic `500` with no internal details.
+
+| Group | Operations |
+|---|---|
+| **Health** (4) | `GET /health/live`, `GET /health/ready`, `GET /health`, `GET /stats/journey` |
+| **Scraping** (4) | `POST /scrape`, `GET /scrape/jobs`, `GET /scrape/jobs/{id}`, `POST /scrape/jobs/{id}/cancel` |
+| **Upload** (1) | `POST /upload` |
+| **Tenders** (7) | `GET /tenders`, `GET /tenders/{id}`, `GET /tenders/{id}/scores`, `GET /tenders/{id}/download`, `GET /tenders/{id}/documents/{docId}/download`, `GET /tenders/stats/overview`, `GET /tenders/stats/completeness` |
+| **CVs** (4) | `GET /cvs`, `POST /cvs`, `DELETE /cvs/{id}`, `GET /cvs/{id}/download` |
+| **Matching** (2) | `GET /tenders/{id}/candidates`, `POST /tenders/{id}/shortlist` |
+| **Profiles** (3) | `GET /profiles/facets`, `POST /profiles/search`, `POST /profiles/job-description` |
+| **Shortlists** (4) | `GET /shortlists`, `GET /shortlists/{id}`, `PATCH /shortlists/{id}/entries/{entryId}`, `POST /shortlists/{id}/validate` |
+| **Documents** (8) | `POST` and `GET /shortlists/{id}/documents`, `POST /shortlists/{id}/export`, `GET /shortlists/{id}/audit`, `GET /documents/{id}/download`, `POST /documents/{id}/approve`, `POST /documents/{id}/reject`, `POST /documents/{id}/refine` |
+| **Templates** (5) | `GET /templates`, `POST /templates`, `GET /templates/variables`, `GET /templates/{id}/download`, `DELETE /templates/{id}` |
+| **References** (6) | `GET` and `POST /references`, `GET`, `PATCH` and `DELETE /references/{id}`, `GET /tenders/{id}/references` |
+| **Prospect** (2) | `POST` and `GET /tenders/{id}/prospect` |
+| **Credentials** (4) | `GET` and `PUT /credentials`, `POST /credentials/{id}/check`, `DELETE /credentials/{id}` |
+| **Schedules** (8) | `GET` and `POST /schedules`, `GET /schedules/presets`, `GET`, `PUT` and `DELETE /schedules/{id}`, `POST /schedules/{id}/run`, `POST /schedules/{id}/toggle` |
+| **Sources** (6) | `GET /sources`, `GET /sources/registry`, `POST /sources/sync`, `GET /sources/{key}`, `POST /sources/{key}/toggle`, `POST /sources/{key}/reset-circuit` |
+| **Notifications** (5) | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`, `GET` and `PUT /preferences` |
+| **Admin** (7) | `GET /admin/scoring/profile`, `POST /admin/scoring/reload`, `POST /admin/scoring/rescore`, `GET /admin/duplicates`, `GET /admin/logs`, `GET /admin/business-domains`, `GET /admin/reference-data` |
+
+---
+
+## 9. Frontend
+
+A single-page dashboard built with **React 18**, **TypeScript** in strict mode and **Vite 5**. Styling is hand-written CSS with design tokens and a theme toggle, with no UI framework.
+
+| Screen | Route | Purpose |
+|---|---|---|
+| Landing | `/`, `/bienvenue` | Product introduction with a 3D logo and live counts |
+| Tableau de bord | `/tableau-de-bord` | Four-phase journey, indicators, relevance distribution, urgent deadlines |
+| Appels d'offres | `/tenders` | Filterable tender list, score breakdown, attachments, matching and prospect panels |
+| Lancer un scraping | `/scrape` | Launch a job and follow live progress per connector |
+| Import manuel | `/upload` | Drag-and-drop upload with immediate validation feedback |
+| Planifications | `/schedules` | Create, edit, toggle and run schedules |
+| Sources & santé | `/sources` | Source health and why a source isn't running |
+| Notifications | `/notifications` | Notification feed and targeting preferences |
+| Import CVs | `/matching/cv-import` | Import CVs |
+| Recherche de profils | `/matching/recherche` | Search the CV base directly |
+| Sélections & documents | `/dossiers` | Shortlists, generation, QA reports, approval, export |
+| Références projets | `/references` | Past-project catalogue |
+| Gabarits | `/admin/gabarits` | Template library and variable catalogue |
+| Clés d'API | `/admin/cles` | Organisation API keys |
+| Administration | `/admin` | Scoring profile, duplicates, audit log |
+
+**Frontend techniques**
+
+| Technique | Detail |
+|---|---|
+| Server state | TanStack Query for caching, invalidation and polling |
+| Routing | React Router 6, with a shared layout for application screens |
+| One API client | `src/api/client.ts` owns the base URL, headers and error envelope |
+| Typed contract | `src/api/types.ts` mirrors API responses |
+| Same-origin requests | nginx proxies `/api`, so no CORS configuration is needed in the deployed stack |
+| Runtime configuration | The container injects API settings into `index.html` at start, so one image can serve any environment |
+| Resilient nginx proxy | The upstream is a variable, so nginx re-resolves it after the API container is recreated |
+| Cache strategy | Hashed assets are immutable and `index.html` uses `no-cache`, avoiding blank pages after a rebuild |
+| Lazy 3D | `three` is loaded by dynamic import only for the landing logo, with a flat logo shown until it arrives |
+
+---
+
+## 10. Repository structure
+
+```text
+SmartTender/
+├── docker-compose.yml          The full stack
+├── .env.example                Configuration reference
+├── README.md                   Team setup guide
+├── parcours_smarttender.html   Target architecture, for a browser
+├── samples/                    Sample tender PDFs
+│
+├── backend/
+│   ├── Dockerfile              Multi-stage: builder, runtime, runtime-browser
+│   ├── Makefile                Developer commands
+│   ├── pyproject.toml          Dependencies, ruff, pytest and mypy settings
+│   ├── alembic/versions/       19 migrations
+│   ├── config/                 Business rules as data
+│   │   ├── connectors/         tuneps, j360, fixture
+│   │   ├── scoring.yaml        Weights, bands, vocabularies
+│   │   ├── dedup.yaml          Duplicate policy
+│   │   ├── http.yaml           Timeouts, retries, rate limits
+│   │   ├── technologies.yaml   87-term technology lexicon
+│   │   ├── pricing.yaml        Reference day rates
+│   │   └── templates/          Default proposal deck
+│   ├── deploy/                 Prometheus config, 12 alert rules
+│   ├── docs/                   Architecture, API, config, deployment, developer and Module 3 docs
+│   ├── scripts/                Template builders, model download, preflight, evaluation tools
+│   ├── tests/                  31 test files and HTML fixtures
+│   └── app/
+│       ├── main.py             FastAPI application factory and middleware
+│       ├── cli.py              smarttender-admin command line
+│       ├── api/routers/        20 routers
+│       ├── connectors/
+│       │   ├── base.py         The connector contract
+│       │   ├── registry.py     Discovery and availability
+│       │   ├── http/           Client, breaker, rate limiter, robots, sessions, proxies
+│       │   ├── browser/        Playwright renderer
+│       │   ├── parsing/        Selectors, normalisers, link finding
+│       │   ├── generic/        Config-driven HTML and JSON connectors
+│       │   └── tuneps/, j360/, fixture/
+│       ├── core/               Settings, enums, exceptions, identity, logging, metrics, security
+│       ├── db/                 Base, sessions, 14 model modules
+│       ├── schemas/            Pydantic API contracts
+│       ├── services/           36 modules of business logic (see below)
+│       └── workers/            Celery app, queues, database scheduler, task modules
+│
+└── frontend/
+    ├── Dockerfile              Node build stage, then nginx
+    ├── nginx.conf              Static files, /api proxy, cache rules
+    ├── docker-entrypoint.sh    Runtime configuration injection
+    └── src/
+        ├── main.tsx            Routes
+        ├── styles.css          Design system and tokens
+        ├── api/                Client and types
+        ├── components/         Layout, panels, UI primitives
+        ├── lib/                Formatting helpers
+        └── pages/              One file per screen
+```
+
+**Services by responsibility:**
+
+| Area | Modules |
+|---|---|
+| Intake | `validation`, `deduplication`, `similarity`, `ingestion`, `storage`, `sources` |
+| Understanding | `extraction`, `chunking`, `embeddings`, `vectors`, `refinement`, `scoring` |
+| CV understanding | `profiles`, `cv_criteria`, `cv_structure` |
+| Matching | `matching`, `profile_search`, `shortlist` |
+| Document generation | `generation`, `templates`, `adaptation`, `compliance`, `cover_letter`, `document_qa`, `deck`, `deck_pdf`, `proposal`, `refine_deck` |
+| Knowledge | `memory`, `knowledge`, `agent` |
+| LLM and secrets | `llm`, `redaction`, `credentials` |
+| Cross-cutting | `notifications`, `audit` |
+
+---
+
+## 11. Technology stack
+
+| Layer | Technologies |
+|---|---|
+| **Backend** | Python 3.11 (3.10+ supported), FastAPI, Uvicorn, Pydantic 2, pydantic-settings |
+| **Database** | PostgreSQL 16, SQLAlchemy 2 (async and sync), Alembic, asyncpg, psycopg 3, pg_trgm |
+| **Background work** | Celery 5, Redis 7, Flower, Kombu priorities |
+| **Object storage** | MinIO (S3-compatible) |
+| **Vector search** | Qdrant 1.19 |
+| **AI, local** | ONNX Runtime, Hugging Face tokenizers, sentence-transformer models, NumPy |
+| **AI, hosted** | Mistral API (`mistral-small-latest`), OpenAI-compatible endpoints |
+| **OCR and imaging** | Tesseract, pytesseract, pypdfium2, OpenCV, Pillow |
+| **Document reading** | pypdf, python-docx, openpyxl, py7zr, BeautifulSoup, lxml |
+| **Document generation** | docxtpl, Jinja2 (sandboxed), python-docx, python-pptx, fpdf2 |
+| **Scraping and HTTP** | Playwright, Chromium, httpx (HTTP/2), tenacity, python-dateutil |
+| **Security** | cryptography (Fernet), SHA-256, constant-time key comparison |
+| **Observability** | structlog, Prometheus client, Prometheus, Grafana |
+| **Frontend** | React 18, TypeScript 5, Vite 5, TanStack Query 5, React Router 6, three.js |
+| **Infrastructure** | Docker, Docker Compose, nginx, tini, Mailpit |
+| **Quality tools** | pytest, pytest-asyncio, pytest-cov, respx, freezegun, Ruff, mypy |
+
+---
+
+## 12. Engineering techniques and code practices
+
+### Architecture and design
+
+| Practice | How it is applied |
+|---|---|
+| **Layered architecture** | Routers handle HTTP, services hold logic, models hold data, and workers run background tasks |
+| **Pure functions for business rules** | `shortlist`, `compliance`, `document_qa` and `proposal` open no sessions, so they can be tested without a database |
+| **Dependency injection** | FastAPI dependencies for sessions and identity. The similarity function is passed into `adapt_experiences`, so the service works without a model. |
+| **Template Method pattern** | `BaseConnector.run()` fixes the algorithm, and connectors supply four steps |
+| **Registry and plugin discovery** | Connectors and scoring criteria register themselves, and a broken connector doesn't stop the others loading |
+| **Strategy pattern** | Interchangeable similarity backends and connector fetch strategies |
+| **Configuration as data** | Weights, selectors, lexicons, rates and templates live in YAML or uploaded files |
+| **Application factory** | `create_app()` and lazy engine creation keep imports free of side effects |
+
+### Reliability
+
+| Practice | How it is applied |
+|---|---|
+| **Failure isolation** | `BaseConnector.run()` is designed to return an outcome, not raise, so one source can't fail a job |
+| **Typed errors** | Exceptions carry `retryable`, `alerting` and `terminal`, and retry policy reads these attributes |
+| **Exponential backoff with jitter** | Avoids retries in lockstep against a struggling dependency |
+| **Circuit breaker** | Closed, open and half-open states, stored in Redis so all workers agree |
+| **Distributed rate limiting** | A token bucket in Redis, falling back to a local bucket if Redis is unavailable |
+| **Idempotency** | Tasks receive a UUID and re-read state. Deterministic storage keys and vector IDs overwrite instead of duplicating. |
+| **At-least-once delivery** | `task_acks_late` and `task_reject_on_worker_lost` requeue tasks after a crash |
+| **Publish after commit** | Tasks are enqueued through SQLAlchemy's `after_commit` event |
+| **Bounded waits** | Timeouts, retry budgets, page limits, run deadlines, task time limits and token budgets |
+| **Self-healing** | Periodic reconciliation of stuck jobs, stalled tenders and pending notifications |
+| **Graceful degradation** | Missing LLM, encoder, Qdrant or Tesseract reduces capability without stopping the pipeline |
+| **Non-blocking startup** | The API starts without its dependencies and reports not-ready until they return |
+| **Silence as a signal** | Guard selectors and an empty-run counter detect a portal that returns 200 with no results |
+| **Memory limits per container** | The kernel kills one container instead of taking down the host, and the task is requeued |
+
+### Security
+
+| Concern | Control |
+|---|---|
+| Upload safety | Magic-byte MIME detection, extension agreement, structure checks, zip-bomb ratio check |
+| Active content | Refuses PDF JavaScript and auto-actions, DOCX macros, HTML scripts |
+| Template injection | `.docx` templates render in Jinja2's `SandboxedEnvironment`. `.pptx` uses plain substitution with no engine. |
+| Path traversal | `sanitize_filename` and `safe_object_key` |
+| SSRF | `assert_public_url` blocks private and link-local addresses for scraped links |
+| Archive abuse | Limits on members, total size and nesting depth |
+| Secrets | API keys encrypted with Fernet, saving refused without an encryption key, values masked in logs |
+| Personal data | Scope control and redaction before any LLM call, with counts logged rather than values |
+| API | Constant-time key comparison, and production refuses to start without keys |
+| Tenant isolation | Filtered inside SQL and Qdrant queries, with `404` for other organisations' resources |
+| HTTP headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, CSP, and HSTS when applicable |
+| Containers | Non-root user, runtime image without compilers, `tini` for process handling, pinned infrastructure images |
+| Storage | Private bucket, presigned links only, server-side encryption on by default in code (disabled in local Compose, since local MinIO has no KMS) |
+
+### Observability and auditability
+
+| Practice | How it is applied |
+|---|---|
+| **Structured logging** | structlog events as JSON. `print()` is banned by convention. |
+| **Correlation** | Request and tender IDs are bound to context variables and added to each log line |
+| **Metrics** | Central Prometheus definitions for HTTP, scraping, duplicates, storage, scoring, breakers and more |
+| **Alerting** | 12 rules, including selector breakage, silent connectors, queue backlog and storage failures |
+| **Health checks** | Liveness and readiness are separate. Workers ping their own node, not any node. |
+| **Audit trail** | `execution_logs` outlives log retention and answers what happened to a given tender |
+| **Decision traceability** | Who decided, when and why, with score weights and template versions preserved |
+
+### Code conventions and process
+
+| Practice | How it is applied |
+|---|---|
+| **Static typing** | Python type hints with mypy and the Pydantic plugin, TypeScript strict mode |
+| **Linting** | Ruff at 100 columns with selected rule sets, and each ignored rule justified in a comment |
+| **Comments explain why** | Non-obvious decisions are documented where they apply, often with the measurement that motivated them |
+| **Measure before deciding** | Thresholds and model choices record the data behind them |
+| **Versioned schema changes** | An Alembic migration for every change, applied automatically, with `make downgrade` available |
+| **Reproducible stack** | Pinned infrastructure versions and multi-stage builds |
+| **Reviewable binaries** | Default templates are generated by scripts, so a change shows up as a code diff |
+| **Branch workflow** | One branch per developer, with merges into `main` after tests pass |
+| **Operator tooling** | `smarttender-admin`: `connectors`, `dry-run`, `score`, `seed`, `sync-sources`, `health`, plus `make` targets |
+
+---
+
+## 13. Quality and test results
+
+### Latest test run
+
+Run on 2026-11-03 in the application's Docker image, with the embedding models mounted and no external infrastructure.
+
+| Result | Count |
+|---|---|
+| **Passed** | **851** |
+| Failed | 3 |
+| Skipped | 0 |
+| **Total** | **854** |
+| Duration | about 44 seconds |
+| Statement coverage | **65%** |
+
+**The 3 failures:**
+
+| Test | Cause |
+|---|---|
+| `test_a_digital_pdf_yields_its_text` | Depends on the environment. The test PDF has fewer than 120 characters, so where Tesseract is installed it goes to OCR. It passed once Tesseract was removed from the `PATH`. |
+| `test_a_digest_batches_the_period` | Appears to be a test set-up issue, from reading the code: the test patches `email_enabled` on the class, but `NotificationService.__init__` overwrites it from settings, whose default is false. Not confirmed by a further run. |
+| `test_a_digest_is_not_sent_twice_for_the_same_window` | Same apparent cause. |
+
+**Coverage by area:**
+
+| Area | Coverage | Area | Coverage |
+|---|---|---|---|
+| `core` | 94.9% | `services` | 68.7% |
+| `schemas` | 94.3% | `connectors` | 68.6% |
+| `main.py` | 91.9% | `api` | 48.1% |
+| `db` | 89.7% | `workers/tasks` | 35.0% |
+| `workers/beat.py` | 80.7% | `cli.py` | 0% |
+
+Core logic is well covered. Worker task modules are lower because several are thin wrappers around tested services, and `generation`, `knowledge`, `matching`, `profiles` and `refinement_deck` tasks have no direct unit coverage.
+
+### Testing techniques
+
+- **No infrastructure needed:** in-memory SQLite and test doubles replace PostgreSQL, Redis and MinIO.
+- **No network or paid APIs:** `respx` mocks HTTP, and saved HTML fixtures stand in for portals, including a deliberately broken TUNEPS listing.
+- **Controlled time:** `freezegun` for time-dependent logic.
+- **Real-model tests:** embedding tests use the actual model when it is present and skip otherwise.
+- **Live checks kept separate:** `scripts/campagne.py` tests the real portals, `scripts/evaluer_matching.py` measures ranking quality, and `scripts/mesurer_generation.py` times document generation.
+
+### Recorded measurements
+
+These come from the project's documentation and code comments, on the corpus of that time (532 tenders, 462 CVs, about 6,800 vector passages). They were not repeated for this document.
+
+| Measure | Result |
+|---|---|
+| Adapted CV, deterministic, against a 15-second objective | **289 ms** |
+| Compliance matrix | 194 ms |
+| Two adapted CVs with LLM | about 10 s |
+| ZIP export of a dossier | under 1 s |
+| Career timeline extraction, 462 CVs | 6.5 s total |
+| CVs with at least one experience extracted | 422 of 462 (91%) |
+| CVs with at least one education entry | 329 of 462 (71%) |
+| Effect of text extraction on one tender's score | 0.24 without, 0.79 with |
+| Compliance matrix on a real tender | 11 covered, 15 not covered, 42%, 17 items left to write |
+
+---
+
+## 14. Running the project
+
+**Requirements:** Docker Desktop (WSL 2 on Windows), Python 3.10+, about 8 GB of free memory, and internet access for the first build.
+
+```bash
+# 1. Download the embedding models (536 MB, safe to re-run)
+python backend/scripts/fetch_models.py
+
+# 2. Build and start the stack
+docker compose up -d --build
+
+# 3. Check every screen responds
+bash backend/scripts/preflight.sh       # Windows: backend\scripts\preflight
+
+# 4. Create a notification profile, or the pipeline will announce nothing
+docker compose exec api smarttender-admin seed --user operator --email you@example.com
+```
+
+Step 4 also creates two default schedules, so the platform starts scraping on its own: TUNEPS every 2 hours and all available sources daily. Disable them on the Planifications screen if you don't want that.
+
+**Before generating documents,** build the default templates and upload them on the Gabarits screen, because a new database has none:
+
+```bash
+cd backend
+pip install -e .      # or: make install
+python scripts/build_default_template.py    # CV
+python scripts/build_expert_template.py     # Expert sheet
+python scripts/build_matrix_template.py     # Compliance matrix
+python scripts/build_letter_template.py     # Cover letter
+# The proposal deck is already at config/templates/proposition_commerciale.pptx
+```
+
+| Screen | Address | Login |
+|---|---|---|
+| Application | http://localhost:3000 | none |
+| API documentation | http://localhost:8000/docs | none |
+| Captured email | http://localhost:8025 | none |
+| MinIO console | http://localhost:9001 | `minioadmin` / `minioadmin` |
+| Qdrant dashboard | http://localhost:6333/dashboard | none |
+| Flower (`--profile tools`) | http://localhost:5555/flower | none |
+| Grafana (`--profile monitoring`) | http://localhost:3001 | `admin` / `admin` |
+
+**Configuration.** The stack runs on Compose defaults with **no `.env` file**. To enable the LLM, create a root `.env` containing only what you need:
+
+```ini
+SMARTTENDER_LLM__MISTRAL_API_KEY=your-key
+SMARTTENDER_LLM__SCOPE=tenders
+```
+
+> Don't copy `.env.example` unchanged. It sets `SMARTTENDER_STORAGE__SERVER_SIDE_ENCRYPTION=true`, which the Compose comments say local MinIO refuses, and `SMARTTENDER_LLM__SCOPE=tenders_and_cvs`, which would allow anonymised CVs to be sent to the LLM provider.
+
+**Stop safely:** `docker compose stop`. Avoid `docker compose down -v`, which deletes all data.
+
+**Useful commands:**
+
+```bash
+cd backend
+make test                                # Run the test suite (see limit 2 in section 15)
+make connectors                          # Which sources can run, and why not
+make dry-run c=tuneps                    # Run a connector without writing anything
+smarttender-admin score <tender-id>      # Explain a score
+```
+
+---
+
+## 15. Limits and next steps
+
+### Current gaps
+
+| # | Limit | Impact | Fix |
+|---|---|---|---|
+| 1 | **No user login or roles.** The API uses one shared key, and `X-User-Id` and `X-Tenant-Id` are trusted as sent. The key is also injected into the page the browser loads. | Fine for a local demo. Approvals and tenant isolation can't be relied on against a hostile client. | Add an authentication gateway and derive identity from it |
+| 2 | **`aiosqlite` is missing from the dev dependencies.** | A clean `make test` produces 66 errors in `test_api.py` | Add it to the `dev` extra |
+| 3 | **3 failing tests** (see [section 13](#13-quality-and-test-results)) | The suite isn't fully green | Isolate the Tesseract dependency and fix the digest test set-up |
+| 4 | **Clés d'API screen can't save in Docker.** `SMARTTENDER_SECURITY__ENCRYPTION_KEY` and `SMARTTENDER_AGENT__*` aren't passed through by `docker-compose.yml`. | Saving a key is refused, with an explanation. A Mistral key set in `.env` still works. | Forward these variables in Compose |
+| 5 | **The research agent's page fetch skips the SSRF guard.** `ouvrir_page` opens model-chosen URLs and follows redirects without `assert_public_url`. | A malicious page could steer the agent towards internal services | Apply the existing guard, including on redirects |
+| 6 | **The API can load the embedding model.** Cover-letter generation and document approval call the memory service in the API process, loading the 470 MB encoder into a container limited to 768 MB. The code records 765.8 MB when a similar path ran in the API. | Risk of the API being killed for memory during these two actions | Move both calls to `worker-ai`, as was done for reference recall |
+| 7 | **Default credentials and open services.** MinIO uses default credentials, Qdrant has no authentication, and server-side encryption is off locally. | Acceptable locally, not in production | Harden before any deployment |
+| 8 | **The pinned MinIO image may not pull.** Docker Hub denied `minio/minio:RELEASE.2025-09-07T16-13-09Z` on the development machine, which stops `docker compose up`. | A new machine may not be able to start the stack | Choose an available image or a private mirror |
+| 9 | **No CI pipeline, frontend tests or ESLint configuration.** `npm run lint` is declared without ESLint installed. | Quality checks depend on developers running them | Add CI and frontend tests |
+| 10 | **Lint findings.** The latest Ruff reports 17 findings in `app/`, 9 of them auto-fixable. | Minor | Run `make format` and pin the Ruff version |
+| 11 | **Some documentation is out of date.** The root README says Module 3 is "à venir" and cites 655 tests; `backend/README.md` cites other counts. No `.gitattributes` enforces LF line endings on Windows checkouts. | Possible confusion for new developers | Update the docs and restore `.gitattributes` |
+
+### Features not finished
+
+| Feature | Status |
+|---|---|
+| Financial form | Declared, deliberately not implemented, because the platform doesn't hold unit prices or bills of quantities |
+| Technical form | Has a variable catalogue, but no default template ships |
+| Learning from bid outcomes | The `submissions` table and `historical_success` criterion exist with weight 0, and there is no API or screen to record outcomes |
+| TUNEPS full notices | Need a TUNTRUST certificate, so TUNEPS provides listings only until then |
+| LLM features | Need an API key. Without one, the platform uses its deterministic paths, and prospect research is unavailable. |
+| CV-related LLM features | With the default scope, CV rewording and cover letters stay deterministic until `tenders_and_cvs` is chosen. That choice is a data-protection decision (RGPD / INPDP). |
+
+### Known technical limits
+
+- Rewording guards can't catch every problem. A rewrite can still soften a fact or stay vague without being provably wrong. That is why the option is off by default, documents are watermarked, and a person approves.
+- A `.docx` template can still contain a very long loop, which nothing interrupts, so uploading templates should stay a trusted action.
+- The stack was tuned for one laptop. OCR shares a worker with notifications to save a container, which is worth separating on larger infrastructure.
+- `worker-ai` handles one model task at a time by design. Priorities help interactive use, but throughput is limited until the model is served separately.
+
+### Suggested next steps
+
+1. Fix the small items first: limits 2 to 6.
+2. Add authentication and roles, then CI.
+3. Build bid-outcome tracking to activate the learning loop.
+4. Serve the embedding model as its own service to allow more concurrency.
+5. Add more portals using the connector framework.
+
+---
+
+## 16. Glossary
+
+| Term | Meaning |
+|---|---|
+| **AO (appel d'offres)** | Call for tenders |
+| **Bailleur de fonds** | Funder, such as the EIB (BEI) or AfDB (BAD), which may impose document formats |
+| **CCTP** | Technical specification of a tender |
+| **DCE** | The tender's full consultation file |
+| **BPU / DQE** | Unit-price schedule / detailed quantity estimate |
+| **CPV** | Common Procurement Vocabulary, a classification code |
+| **Dossier** | The set of documents forming a bid response |
+| **Gabarit** | Document template |
+| **Shortlist / sélection** | A frozen, reviewable ranking of candidates |
+| **Fiche expert** | Expert profile sheet |
+| **Matrice de conformité** | Compliance matrix: requirements against evidence |
+| **TUNEPS** | Tunisia's online public procurement system |
+| **TUNTRUST** | Tunisian certification authority |
+| **RGPD / INPDP** | EU data-protection regulation / Tunisia's data-protection authority |
+| **RAG** | Retrieval-augmented generation: retrieving relevant text to give a model as context |
+| **Embedding** | A numeric vector representing a text's meaning |
+| **Veto** | A rule that forces a score to zero or out of scope, regardless of other signals |
+| **Watermark (filigrane)** | The "pending validation" mention on unapproved documents |

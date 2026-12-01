@@ -1,0 +1,34 @@
+@startuml
+!include _style.iuml
+start
+partition "Sélection (décision humaine)" {
+  :Figer le classement rejoué côté serveur\n(scores, exigences, poids, profils écartés);
+  :Retenir ou écarter chaque profil, avec un motif;
+  :Valider la sélection (verrouillage);
+}
+partition "Production (par profil retenu ou par dossier)" {
+  :Charger le gabarit .docx actif (MinIO);
+  :Construire le contexte\n(chronologie datée du CV, exigences de l'AO);
+  if (Adapter les textes ?) then (oui)
+    :Rappeler au plus 3 passages de style\n(référentiel des réponses validées);
+    :Reformuler les missions (Mistral)\nsur un texte caviardé;
+    :Garde-fous : technologies, acronymes,\nannées, appui sémantique;
+  endif
+  :Rendu docxtpl en bac à sable\n+ filigrane « en attente de validation »;
+  :Contrôle automatique\n(format, prompt, complétude, cohérence);
+  if (Contrôle bloquant ?) then (oui)
+    :Restaurer le texte source\ndes sections en échec, puis re-rendre;
+  endif
+  :Stocker le brouillon (MinIO + PostgreSQL);
+}
+partition "Validation et capitalisation" {
+  if (Approuvé par le validateur ?) then (oui)
+    :Re-rendre sans filigrane, sans LLM;
+    :Indexer dans Qdrant (past_responses);
+    :Exporter le dossier (ZIP + manifeste);
+  else (non)
+    :Document « remplacé », motif conservé;
+  endif
+}
+stop
+@enduml

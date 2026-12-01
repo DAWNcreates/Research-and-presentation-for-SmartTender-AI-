@@ -1,0 +1,18 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Commercial" as C
+participant ":Système SmartTender" as S
+C -> S : Saisir ou importer une fiche de poste
+C -> S : Renseigner les filtres (optionnel) et lancer la recherche
+alt texte vide ou fichier illisible
+  S --> C : Message d'erreur
+else service de matching indisponible
+  S --> C : 503 : matching temporairement indisponible
+else demande valide
+  S -> S : Extraire les exigences et les technologies requises
+  S -> S : Rechercher les passages de CV proches\net calculer le score hybride
+  S -> S : Appliquer le verrou technologique et les filtres
+  S --> C : Classement des profils (Retenu / Filtré / Écarté)\navec score, profil et preuves
+end
+@enduml

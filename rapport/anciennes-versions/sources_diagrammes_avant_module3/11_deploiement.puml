@@ -1,0 +1,47 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+node "Poste utilisateur" #F5F8FC {
+  artifact "Navigateur web" as NAV
+}
+node "Hôte Docker (Docker Compose)" #F5F8FC {
+  node "frontend\n(Nginx + build React)\n:3000" as FE
+  node "api\n(FastAPI / Uvicorn)\n:8000" as API
+  node "worker-scraping\n(Playwright)" as WS
+  node "worker-pipeline" as WP
+  node "worker-support" as WSU
+  node "worker-ai\n(concurrence 1)" as WAI
+  node "beat" as BEAT
+  node "migrate\n(Alembic)" as MIG
+  database "postgres" as PG
+  database "redis" as RD
+  database "minio" as MN
+  database "qdrant" as QD
+  node "prometheus + grafana" as MON
+  node "flower" as FL
+  node "mailpit\n(SMTP de test)" as MP
+  folder "./models\n(ONNX, lecture seule)" as MOD
+}
+cloud "Internet" {
+  node "Portails TUNEPS / J360" as PORT
+  node "API Mistral" as MIS
+}
+NAV --> FE : HTTP
+FE --> API : proxy /api
+API --> PG
+API --> RD
+API --> MN
+BEAT --> RD
+RD --> WS
+RD --> WP
+RD --> WSU
+RD --> WAI
+WS --> PORT : HTTPS
+WAI --> QD
+WAI --> MOD
+WAI --> MIS : HTTPS (texte anonymisé)
+WSU --> MP : SMTP
+MIG --> PG
+MON --> API : /metrics
+FL --> RD
+@enduml

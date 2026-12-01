@@ -1,0 +1,42 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+left to right direction
+actor "Commercial\n(chargé d'affaires)" as C
+actor "Administrateur" as A
+actor "Planificateur\n(Celery Beat)" as P
+actor "Portail d'AO\n(TUNEPS, J360)" as Portail
+actor "Service LLM\n(Mistral)" as LLM
+A --|> C
+rectangle "SmartTender AI" {
+  usecase "Consulter le tableau de bord" as UC1
+  usecase "Consulter et filtrer\nles appels d'offres" as UC2
+  usecase "Consulter le détail\net l'explication du score" as UC3
+  usecase "Lancer un scraping" as UC4
+  usecase "Importer un AO manuellement" as UC5
+  usecase "Gérer les planifications" as UC6
+  usecase "Exécuter un scraping planifié" as UC7
+  usecase "Recevoir les notifications" as UC8
+  usecase "Importer des CV" as UC9
+  usecase "Rapprocher les CV d'un AO" as UC10
+  usecase "Rechercher des CV\npar fiche de poste" as UC11
+  usecase "Superviser les sources" as UC12
+  usecase "Administrer le scoring\n(re-scoring, doublons, journal)" as UC13
+}
+C --> UC1
+C --> UC2
+C --> UC4
+C --> UC5
+C --> UC8
+C --> UC9
+C --> UC10
+C --> UC11
+UC2 <.. UC3 : <<extend>>
+A --> UC6
+A --> UC12
+A --> UC13
+P --> UC7
+UC4 --> Portail
+UC7 --> Portail
+UC11 --> LLM
+@enduml

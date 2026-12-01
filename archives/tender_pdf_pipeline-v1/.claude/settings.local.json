@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(py --version 2>$null)",
+      "PowerShell(py -0p 2>$null)",
+      "PowerShell(Get-Command python3 -ErrorAction SilentlyContinue)"
+    ]
+  }
+}

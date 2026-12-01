@@ -1,0 +1,35 @@
+# --- PDF parsing & rendering ------------------------------------------------
+pypdf>=4.0                 # per-page digital text layer + scanned-page detection
+pypdfium2>=4.25             # renders pages to images without a Poppler system dependency
+pdfplumber>=0.11            # digital-page structure: font size (headings) + ruled tables
+
+# --- Image preprocessing (OpenCV) -------------------------------------------
+# No opencv package pinned directly here: paddleocr (below) pulls in
+# opencv-contrib-python, which already provides `cv2` for preprocessing.py.
+# Adding opencv-python-headless on top installs a second, conflicting `cv2`
+# into the same site-packages dir and corrupts both (import errors at runtime).
+numpy>=1.26,<2               # paddleocr 2.x's pinned opencv-contrib-python 4.6.0.66
+                              # was built against the numpy 1.x ABI; numpy 2.x breaks it.
+Pillow>=10.2
+
+# --- OCR / layout analysis ---------------------------------------------------
+# Pinned to the 2.x line: paddleocr 3.x is a breaking rewrite (constructor
+# args, PPStructure->PPStructureV3, result formats) that ocr_engine.py /
+# structure_engine.py are not written against.
+paddlepaddle==2.6.2          # CPU build. For GPU, see README "GPU (optional)".
+paddleocr==2.7.3              # PaddleOCR + PP-Structure both ship in this package
+
+# --- LLM extraction (local Mistral via Ollama) --------------------------------
+ollama>=0.3.0                # talks to a locally running `ollama serve`
+
+# --- Data validation ------------------------------------------------------------
+pydantic>=2.6
+
+# --- Cleaning utilities -----------------------------------------------------------
+ftfy>=6.2                    # mojibake / encoding repair
+
+# --- Config / CLI --------------------------------------------------------------------
+python-dotenv>=1.0
+
+# --- Tests -------------------------------------------------------------------------------
+pytest>=8.0

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SmartTender AI: from a detected tender to a validated response file</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="assets/css/deck.css">
+</head>
+<body>
+<main id="stage">
+
+<!-- 1. Title -->
+<section class="slide" data-id="title" data-theme="light" data-nofoot="1" aria-label="Title">
+  <div class="title-logos">
+    <img src="assets/logos/inetum-light.svg" alt="Inetum" style="height:34px">
+    <img src="assets/logos/enicarthage.jpg" alt="ENICarthage" style="height:92px">
+    <img src="assets/logos/carthage.jpg" alt="Université de Carthage" style="height:108px">
+  </div>
+  <h1 class="title-big" style="margin-top:112px">SmartTender <span>AI</span></h1>
+  <p class="title-sub">From a detected tender to a validated response file.</p>
+  <p class="title-credit"><strong>Sahar Jleli</strong>, presenting the work of Farah Jamoussi, Ahmed Ltayef and Sahar Jleli. Supervised at Inetum Tunisie by Skander Kechiche and Hanen Chakroun. ENICarthage, summer internship, 2 July to 2 September 2026.</p>
+  <div class="band"></div>
+  <svg class="abs title-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"></svg>
+</section>
+
+<!-- 2. Inetum -->
+<section class="slide" data-id="inetum" data-theme="light" aria-label="Inetum and Inetum Tunisie">
+  <h2 class="t">For Inetum Tunisie, tenders are a main route to public buyers and funders</h2>
+  <div class="abs" style="left:96px;top:246px;width:900px">
+    <div style="display:flex;gap:56px">
+      <div><div class="fig">≈ 27,000</div><div class="fig-l">employees</div></div>
+      <div><div class="fig">19</div><div class="fig-l">countries</div></div>
+      <div><div class="fig">€2.4 B</div><div class="fig-l">revenue in 2024</div></div>
+    </div>
+    <div class="units" id="units" style="margin-top:32px"></div>
+    <p class="note" style="margin-top:24px;font-size:24px">One square is 100 people. Teal marks Inetum Tunisie, about 350 people in 2022.</p>
+    <p class="note" style="margin-top:22px;font-size:26px">A digital services group, formerly GFI Informatique, renamed Inetum in 2020. Consulting, integration, application development and managed services.</p>
+  </div>
+  <div class="abs" style="left:1090px;top:246px;width:734px" data-b="1">
+    <h3 style="font-size:52px;letter-spacing:-.015em">Inetum Tunisie</h3>
+    <p class="note" style="margin-top:8px;font-size:25px">Tunis, Les Berges du Lac 2, for local and international clients.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;margin-top:38px;font:600 27px/1.2 var(--head)">
+      <div style="display:flex;align-items:center;gap:14px" id="act-erp"></div>
+      <div style="display:flex;align-items:center;gap:14px" id="act-app"></div>
+      <div style="display:flex;align-items:center;gap:14px" id="act-cloud"></div>
+      <div style="display:flex;align-items:center;gap:14px" id="act-ai"></div>
+    </div>
+    <hr class="rule-h" style="margin:40px 0 36px">
+    <p style="font:600 36px/1.28 var(--head);letter-spacing:-.008em;text-wrap:balance">Public buyers and funders choose suppliers through tenders, so its commercial department asked for this tool.</p>
+  </div>
+  <svg class="abs units-link" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <p class="abs muted" style="left:96px;bottom:74px;font-size:18px">Group figures: inetum.com. Tunisia headcount: Inetum press release, November 2022.</p>
+</section>
+
+<!-- 3. The need -->
+<section class="slide" data-id="need" data-theme="light" aria-label="The need">
+  <h2 class="t">Four manual steps, and one missed deadline eliminates the bid</h2>
+  <svg class="abs need-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:96px;top:494px;width:1728px;display:grid;grid-template-columns:repeat(4,1fr);gap:40px">
+    <div><div class="step-t">Watch portals one by one</div><p class="step-p">TUNEPS, J360 and ministry sites, every day, copying details by hand.</p></div>
+    <div><div class="step-t">Read every file</div><p class="step-p">Long specifications and annexes, often scanned, read end to end.</p></div>
+    <div><div class="step-t">Ctrl+F through CVs</div><p class="step-p">A search for <code>ERP</code> misses <code>progiciel de gestion intégré</code>.</p></div>
+    <div><div class="step-t">Retype each CV</div><p class="step-p">Into the funder's format, by hand. An expert can be questioned on every line.</p></div>
+  </div>
+  <div class="abs question" style="left:96px;right:96px;top:768px" data-b="1">How can we detect tenders, match consultants and draft the response automatically, without compromising data confidentiality or the truth of the documents?</div>
+</section>
+
+<!-- 4. UML: use cases -->
+<section class="slide" data-id="usecases" data-theme="light" aria-label="Use case diagram">
+  <h2 class="t">Six actors, and a person validates what the machine produces</h2>
+  <svg class="abs uc-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"></svg>
+</section>
+
+<!-- 5. UML: sequence -->
+<section class="slide" data-id="sequence" data-theme="light" aria-label="Sequence diagram, generate an adapted CV">
+  <h2 class="t">The LLM rewords, guards check, a person approves</h2>
+  <svg class="abs seq-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"></svg>
+</section>
+
+<!-- 6. Scrum -->
+<section class="slide" data-id="scrum" data-theme="light" aria-label="Scrum">
+  <h2 class="t">A one-week Design Sprint, then four two-week Scrum sprints</h2>
+  <svg class="abs tl-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" id="tl-cols" style="left:96px;right:96px;top:338px"></div>
+  <div class="abs" style="left:96px;right:96px;top:690px;padding-top:32px;border-top:1px solid var(--line);display:grid;grid-template-columns:1.25fr .9fr 1.45fr 1fr;gap:40px" data-b="1">
+    <div><div class="role-l">Product Owner</div><div class="role-v">Skander Kechiche, Hanen Chakroun</div></div>
+    <div><div class="role-l">Scrum Master</div><div class="role-v">Ahmed Ltayef</div></div>
+    <div><div class="role-l">Development team</div><div class="role-v">Farah Jamoussi, Ahmed Ltayef, Sahar Jleli</div></div>
+    <div><div class="role-l">Stakeholders</div><div class="role-v">Commercial department</div></div>
+  </div>
+  <p class="abs note" style="left:96px;right:96px;top:832px;font-size:26px" data-b="1">Every sprint ran planning, daily meetings, a review with a live demo, and a retrospective. <strong>25 user stories</strong> in the backlog, one branch per developer, merged to <code>main</code> only when tests pass.</p>
+</section>
+
+<!-- 7. Pipeline -->
+<section class="slide" data-id="pipeline" data-theme="light" aria-label="Full pipeline, each step opens">
+  <h2 class="t" style="max-width:1230px">Three modules, one flow, from a published notice to an approved dossier</h2>
+  <div class="legend"></div>
+  <div class="abs" style="left:0;top:186px;width:1920px;height:830px;overflow:hidden"><div class="world"></div></div>
+  <div class="pop-wrap"><div class="pop" role="dialog" aria-modal="true" aria-label="Pipeline step"></div></div>
+</section>
+
+<!-- 8. Technical choices -->
+<section class="slide" data-id="tech" data-theme="light" aria-label="Technical choices">
+  <h2 class="t">We chose open-source layers that run on a CPU and keep data in-house by default</h2>
+  <svg class="abs tech-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" id="tech-rows" style="left:640px;top:246px;width:1184px"></div>
+</section>
+
+<!-- 9. AI map -->
+<section class="slide" data-id="aimap" data-theme="navy" aria-label="AI engines">
+  <h2 class="t">Five engines with narrow jobs, and the rest is rule-based on purpose</h2>
+  <svg class="abs mx-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<!-- 10. Embeddings -->
+<section class="slide" data-id="embed" data-theme="navy" aria-label="Embedding model choice">
+  <h2 class="t">We chose the multilingual model because it recognises unrelated texts</h2>
+  <svg class="abs em-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:1216px;top:236px;width:608px;display:flex;flex-direction:column;gap:30px" id="em-points"></div>
+</section>
+
+<!-- 11. RAG -->
+<section class="slide" data-id="rag" data-theme="navy" aria-label="Retrieval and RAG">
+  <h2 class="t">Four collections, and only approved text is recalled for the LLM, as style, never as facts</h2>
+  <div class="abs" style="left:96px;top:206px;width:1728px;display:grid;grid-template-columns:318px 492px 1fr;font:700 22px/1 var(--body);color:var(--muted)"><span>Source</span><span style="padding-left:110px">Qdrant collection</span><span>What it feeds</span></div>
+  <div class="abs" id="rag-rows" style="left:96px;top:232px;width:1728px"></div>
+  <svg class="abs rag-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <p class="abs note" style="left:96px;right:96px;top:722px;font-size:26px" data-b="1"><strong>Why Qdrant:</strong> filtered search, a network service and managed persistence, where FAISS is a library with neither. 384 dimensions, cosine, passages of 1,200 characters with 150 overlap.</p>
+  <p class="abs note" style="left:96px;right:96px;top:836px;font-size:26px" data-b="2"><strong>The loop works end to end:</strong> the first approval wrote 4 passages into <code>past_responses</code>, and the next generation recalled 3. Even then, every rewording is checked against the consultant's own CV.</p>
+</section>
+
+<!-- 12. Hybrid score -->
+<section class="slide" data-id="hybrid" data-theme="navy" aria-label="Hybrid score">
+  <h2 class="t">Cosine alone cannot separate candidates, so the score adds coverage, technologies and a veto</h2>
+  <svg class="abs hy-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<!-- 13. LLM under guard -->
+<section class="slide" data-id="guard" data-theme="navy" aria-label="LLM under guard">
+  <h2 class="t">The LLM may reword. Code, not the prompt, stops it from inventing</h2>
+  <svg class="abs gd-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<!-- 14. Agent -->
+<section class="slide" data-id="agent" data-theme="navy" aria-label="Research agent">
+  <h2 class="t">One true agent: the model picks its next action, inside hard limits</h2>
+  <svg class="abs ag-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<!-- 15. Results -->
+<section class="slide" data-id="results" data-theme="light" aria-label="Results">
+  <h2 class="t">Scoring cut 572 notices to a justified short list of 88, and a CV takes 289 ms without the LLM</h2>
+  <div class="abs" style="left:96px;top:232px;width:860px">
+    <div style="display:flex;gap:56px;align-items:flex-end">
+      <div><div class="res-n" data-count="572">572</div><div class="res-l">notices evaluated</div></div>
+      <div><div class="res-n" data-count="88">88</div><div class="res-l">reach the relevant bands</div></div>
+      <div><div class="res-n" data-count="36">36</div><div class="res-l">highly relevant</div></div>
+    </div>
+    <div class="seg-bar" id="res-seg" style="margin-top:38px"></div>
+    <div class="leg" style="margin-top:14px" id="res-leg"></div>
+  </div>
+  <svg class="abs res-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:96px;right:96px;top:640px;padding-top:36px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 1fr;gap:56px" data-b="1">
+    <div>
+      <div style="display:flex;align-items:baseline;gap:14px"><span class="res-n" style="font-size:50px">851 / 854</span></div>
+      <div class="seg-bar" style="height:10px;margin-top:12px"><i style="flex:851;background:var(--success)"></i><i style="flex:12;background:var(--warning)"></i></div>
+      <p class="res-l">backend tests passing, in about 44 seconds. The 3 failures appear to come from test set-up and the environment. 65% statement coverage.</p>
+    </div>
+    <div>
+      <div class="res-n" style="font-size:50px">462 CVs</div>
+      <p class="res-l" style="margin-top:22px">indexed, with about 6,800 passages searched in about 5 s per job description. Timelines read for 91% of CVs.</p>
+    </div>
+    <div>
+      <div class="res-n" style="font-size:50px">7 selections</div>
+      <p class="res-l" style="margin-top:22px">frozen and 6 validated, with 168 tests on document generation. One real matrix: 42% covered, 17 items left to write.</p>
+    </div>
+  </div>
+  <p class="abs muted" style="left:96px;bottom:74px;font-size:18px">Measured on the platform's corpus at the time of the report. The test run dates from 3 November 2026.</p>
+</section>
+
+<!-- 16. Future -->
+<section class="slide" data-id="future" data-theme="light" data-foot="navy" aria-label="Future prospects">
+  <div class="band" style="height:304px"></div>
+  <h2 class="t">Next: verified identities, complete data, and a platform that learns from outcomes</h2>
+  <svg class="abs fu-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:96px;right:96px;top:826px;display:flex;align-items:flex-end;justify-content:space-between;color:#fff" data-b="1">
+    <p style="font:600 42px/1.2 var(--head);letter-spacing:-.015em;max-width:1200px;text-wrap:balance">AI improves the result. A person decides, and every decision can be traced.</p>
+    <p style="font:600 42px/1 var(--head);color:#2FD9C7">Thank you.</p>
+  </div>
+</section>
+
+<!-- ========== Backup, press Q ========== -->
+<section class="slide" data-id="q1" data-q="Backup 1" data-theme="light" aria-label="Backup: ranking quality">
+  <h2 class="q-t">How good is the ranking? We measured separation and veto rate, not yet precision</h2>
+  <table class="tbl" style="margin-top:44px">
+    <tr><th style="width:36%">Measure</th><th style="width:20%">Result</th><th>What it tells us</th></tr>
+    <tr><td>Best-passage median, 344 CVs</td><td class="num">0.635 vs 0.603</td><td>In domain and out of domain are barely apart with cosine alone</td></tr>
+    <tr><td>Highest best-passage score</td><td class="num">0.715 vs 0.752</td><td>The top out-of-domain CV beats the top in-domain CV, so a veto is needed</td></tr>
+    <tr><td>Technology veto, one real tender</td><td class="num">275 refused, 78 kept</td><td>The veto carries most of the discrimination</td></tr>
+    <tr><td>Accountant job description</td><td class="num">87% to 89%</td><td>Staff and Senior Accountant profiles rank first</td></tr>
+    <tr><td>Security tender naming 1 technology</td><td class="num">Accountant 2nd</td><td>With so few named technologies the lock is weak, hence a labelled set</td></tr>
+  </table>
+  <p style="margin-top:44px;font:600 32px/1.3 var(--head);max-width:1560px;text-wrap:balance">We have no labelled ground truth, so no precision or recall. <code style="font-size:.8em">scripts/evaluer_matching.py</code> exists, and a labelled set is the next step.</p>
+</section>
+
+<section class="slide" data-id="q2" data-q="Backup 2" data-theme="light" aria-label="Backup: existing tools">
+  <h2 class="q-t">Why not an existing tool? Loopio and Responsive reuse answers, but don't watch Tunisian portals</h2>
+  <table class="tbl" style="margin-top:36px">
+    <tr><th style="width:21%">Criterion</th><th style="width:24%">Manual process</th><th style="width:26%">Loopio, Responsive</th><th>SmartTender AI</th></tr>
+    <tr><td>Tunisian notices</td><td>By hand, portal by portal</td><td>Not covered</td><td class="ours">Automatic, TUNEPS and J360, scheduled</td></tr>
+    <tr><td>Understanding files</td><td>Human reading</td><td>Weak, focused on answers</td><td class="ours">Text extraction, OCR, explainable score</td></tr>
+    <tr><td>Finding profiles</td><td>Exact keywords, memory</td><td>Partial</td><td class="ours">Multilingual semantic matching with evidence</td></tr>
+    <tr><td>Response file</td><td>CVs retyped by hand</td><td>Content reuse, facts unchecked</td><td class="ours">Funder format, guards, traced approval</td></tr>
+    <tr><td>CV confidentiality</td><td>Shared folders</td><td>Data with a third party</td><td class="ours">Hosted locally, redacted before external calls</td></tr>
+    <tr><td>Cost</td><td>High human cost</td><td>Recurring SaaS licences</td><td class="ours">Open-source bricks on a CPU</td></tr>
+  </table>
+</section>
+
+<section class="slide" data-id="q3" data-q="Backup 3" data-theme="light" aria-label="Backup: tests">
+  <h2 class="q-t">Why do 3 tests fail? One depends on the environment, two appear to be test set-up</h2>
+  <div class="abs" style="left:96px;top:236px;width:800px">
+    <table class="tbl">
+      <tr><th>Test</th><th>Cause</th></tr>
+      <tr><td class="num" style="font-size:19px">test_a_digital_pdf_yields_its_text</td><td>The PDF has under 120 characters, so where Tesseract is installed it goes to OCR</td></tr>
+      <tr><td class="num" style="font-size:19px">test_a_digest_batches_the_period</td><td>Patches <code>email_enabled</code> on the class, then the constructor overwrites it. Not yet confirmed by a rerun</td></tr>
+      <tr><td class="num" style="font-size:19px">test_a_digest_is_not_sent_twice…</td><td>Same apparent cause</td></tr>
+    </table>
+  </div>
+  <svg class="abs q3-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<section class="slide" data-id="q4" data-q="Backup 4" data-theme="light" aria-label="Backup: known gaps">
+  <h2 class="q-t">Is it production-ready? Not yet, and these are the known gaps</h2>
+  <table class="tbl" style="margin-top:36px">
+    <tr><th style="width:30%">Gap</th><th style="width:38%">Impact</th><th>Fix</th></tr>
+    <tr><td>No login or roles</td><td>Approvals and tenant isolation can't be trusted against a hostile client</td><td>Authentication gateway, identity derived from it</td></tr>
+    <tr><td>Agent page fetch skips the SSRF guard</td><td>A malicious page could steer the agent to internal services</td><td>Apply <code>assert_public_url</code>, including on redirects</td></tr>
+    <tr><td>API can load the embedding model</td><td>Risk of being killed for memory: 470 MB model in a 768 MB container</td><td>Move both calls to <code>worker-ai</code></td></tr>
+    <tr><td>Default credentials, open Qdrant</td><td>Fine locally, not in production</td><td>Harden before any deployment</td></tr>
+    <tr><td>No CI or frontend tests</td><td>Quality depends on developers running the checks</td><td>Add CI and frontend tests</td></tr>
+  </table>
+</section>
+
+<section class="slide" data-id="q5" data-q="Backup 5" data-theme="light" aria-label="Backup: data protection">
+  <h2 class="q-t">How is personal data protected, and what can the guards not catch?</h2>
+  <div class="abs" style="left:96px;top:240px;width:820px;display:flex;flex-direction:column;gap:30px" id="q5-left"></div>
+  <div class="abs" style="left:1000px;top:240px;width:824px">
+    <h3 style="font-size:34px">What the guards cannot catch</h3>
+    <p style="margin-top:18px;font-size:28px;line-height:1.4">A rewrite can still soften a fact or stay vague without being provably wrong.</p>
+    <p class="note" style="margin-top:26px;font-size:26px">That is why rewording is opt-in, every document is watermarked until approved, and a person reads it before it can leave.</p>
+    <hr class="rule-h" style="margin:36px 0">
+    <h3 style="font-size:34px">Why thresholds stay modest</h3>
+    <p class="note" style="margin-top:18px;font-size:26px">Only 0.064 separates unrelated text from a faithful compression. Fitting a stricter gate to five measured points would look rigorous and reject good work.</p>
+  </div>
+</section>
+
+</main>
+
+<script src="assets/js/icons.js"></script>
+<script src="assets/js/pipeline-data.js"></script>
+<script src="assets/js/engine.js"></script>
+<script src="assets/js/pipeline.js"></script>
+<script src="assets/js/slides-a.js"></script>
+<script src="assets/js/slides-b.js"></script>
+</body>
+</html>

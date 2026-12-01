@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+|#FDEBDD|Commercial|
+|#EAF2FB|SmartTender AI|
+|#E6F4EA|Validateur|
+|Commercial|
+(B)
+:Figer le classement en sélection;
+|SmartTender AI|
+:Rejouer le classement côté serveur\net enregistrer la sélection;
+|Commercial|
+:Retenir ou écarter chaque profil;
+:Valider la sélection;
+|SmartTender AI|
+:Verrouiller la sélection;
+|Commercial|
+:Choisir le type de document\net le gabarit;
+|SmartTender AI|
+if (Adapter les textes ?) then (oui)
+  :Reformuler les missions (LLM)\net appliquer les garde-fous;
+else (non)
+endif
+:Rendre le document avec filigrane;
+:Contrôler le document\net reprendre les sections en échec;
+|Validateur|
+:Relire le document\net ses rapports;
+if (Document conforme ?) then (non)
+  :Renvoyer avec un motif;
+  |SmartTender AI|
+  :Marquer le document « remplacé »;
+else (oui)
+  |Validateur|
+  :Approuver le document;
+  |SmartTender AI|
+  :Re-rendre sans filigrane\net indexer la réponse;
+endif
+|Commercial|
+:Exporter le dossier approuvé\n(ZIP + manifeste);
+stop
+@enduml

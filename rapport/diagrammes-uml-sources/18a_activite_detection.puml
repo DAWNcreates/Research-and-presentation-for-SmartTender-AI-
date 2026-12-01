@@ -1,0 +1,42 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+|#FDEBDD|Commercial|
+|#E3F4F4|Planificateur|
+|#EAF2FB|SmartTender AI|
+|Commercial|
+start
+if (Mode de collecte ?) then (manuel)
+  :Choisir les sources et les filtres;
+  :Lancer la collecte;
+else (planifié)
+  |Planificateur|
+  :Déclencher la planification\n(intervalle ou cron);
+endif
+|SmartTender AI|
+:Créer le job et un run par source;
+fork
+  :Collecter les avis TUNEPS;
+fork again
+  :Collecter les avis J360;
+end fork
+:Normaliser les avis collectés;
+while (Avis restant à traiter ?) is (oui)
+  if (Doublon détecté ?) then (oui)
+    :Enregistrer la preuve du doublon\net rattacher la source;
+  else (non)
+    :Stocker l'avis et ses pièces;
+    :Extraire le texte des pièces;
+    if (Page scannée ?) then (oui)
+      :Appliquer l'OCR (Tesseract);
+    endif
+    :Calculer le score de pertinence;
+    if (Avis pertinent ?) then (oui)
+      :Notifier les utilisateurs concernés;
+    endif
+  endif
+endwhile (non)
+:Mettre à jour le tableau de bord;
+(A)
+detach
+@enduml

@@ -1,0 +1,42 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+autonumber
+actor "Commercial" as C
+boundary "Page\nScraping" as V
+control "Scrape\nRouter" as API
+queue "Redis" as Q
+control "Worker\nscraping" as W
+participant "Connecteur\nTUNEPS" as CO
+control "Ingestion\nService" as ING
+database "PostgreSQL\n/ MinIO" as DB
+
+C -> V : sources + filtres, lancer
+V -> API : POST /scrape
+API -> API : valider les filtres
+API -> DB : INSERT scraping_job (pending)
+API -> Q : publier run_scraping_job\n(après COMMIT)
+API --> V : 202 {job_id}
+Q -> W : run_scraping_job
+W -> DB : un connector_run par source
+W -> Q : une tâche indépendante par source
+Q -> W : run_connector(tuneps)
+W -> CO : run()
+CO --> W : avis normalisés
+loop pour chaque avis
+  W -> ING : ingest(avis)
+  ING -> DB : déduplication
+  alt nouvel avis
+    ING -> DB : stocker document + INSERT tender
+    ING -> Q : publier process_tender
+  else doublon
+    ING -> DB : INSERT duplicate_record
+  end
+end
+W -> DB : compteurs, état du job dérivé
+loop suivi
+  V -> API : GET /scrape/jobs/{id}
+  API -> DB : lire job et runs
+  API --> V : avancement
+end
+@enduml

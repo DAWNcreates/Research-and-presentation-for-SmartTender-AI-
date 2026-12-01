@@ -1,0 +1,16 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+top to bottom direction
+skinparam defaultFontSize 15
+skinparam RectangleFontSize 16
+rectangle "<b>Couche présentation</b> : React 18, TypeScript, TanStack Query\nTableau de bord · Appels d'offres · Lancer un scraping · Import manuel · Planifications · Sources & santé\nImport CVs · Recherche par fiche de poste · Dossiers · Gabarits · Notifications · Administration" as L1 #CFE1F6
+rectangle "<b>Couche API</b> : FastAPI, Pydantic\nRouteurs : tenders, scrape, upload, schedules, sources, cvs, matching, job-match, notifications, admin, health,\nshortlists, templates, documents, approval, export\nValidation des fichiers · Clé d'API · En-têtes de sécurité · Masquage des secrets · Métriques" as L2 #FFE3B0
+rectangle "<b>Couche traitement asynchrone</b> : Celery + Redis\nFiles : scraping · parsing · ocr · ai · scoring · notifications · maintenance\nCelery Beat (planifications stockées en base) · tâches de réconciliation" as L3 #F7C977
+rectangle "<b>Couche services métier</b>\nConnecteurs (TUNEPS, J360, générique) · Ingestion & déduplication · Extraction & OCR · Scoring explicable\nNotifications · Découpage & embeddings (ONNX) · Matching · Anonymisation & LLM\nSélection figée · Gabarits (docxtpl, bac à sable) · Génération & contrôle qualité · Adaptation & garde-fous · Référentiel des réponses" as L4 #A6DEDE
+rectangle "<b>Couche données</b>\nPostgreSQL (SQLAlchemy, Alembic) · MinIO (pièces, CV, gabarits, documents générés)\nQdrant (passages d'AO, de CV et réponses validées) · Redis (messages)" as L5 #A8CBF0
+L1 -down-> L2 : HTTP / JSON
+L2 -down-> L3 : publication de tâches
+L3 -down-> L4 : exécution
+L4 -down-> L5 : persistance
+@enduml

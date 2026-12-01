@@ -1,0 +1,24 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Commercial" as C
+participant ":Système SmartTender" as S
+C -> S : Ouvrir une sélection validée
+C -> S : Choisir le type « CV », le gabarit\net cocher « Adapter les textes » (optionnel)
+C -> S : Lancer la génération
+alt sélection non validée
+  S --> C : 409 : la sélection doit être validée
+else aucun profil retenu ou gabarit absent
+  S --> C : 422 + motif
+else demande valide
+  loop pour chaque profil retenu
+    S -> S : Construire le contexte\n(chronologie du CV, exigences de l'AO)
+    opt adaptation demandée
+      S -> S : Reformuler les missions (LLM)\net appliquer les garde-fous
+    end
+    S -> S : Rendre le gabarit avec le filigrane\n« en attente de validation »
+    S -> S : Contrôle automatique ;\nreprise ciblée si un contrôle bloque
+  end
+  S --> C : Documents produits (brouillons)\navec rapports d'adaptation et de contrôle
+end
+@enduml

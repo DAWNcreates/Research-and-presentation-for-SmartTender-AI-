@@ -1,0 +1,32 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+left to right direction
+skinparam defaultFontSize 15
+actor "Commercial" as C
+actor "Administrateur" as A
+actor "Planificateur" as P
+rectangle "Gérer la veille des appels d'offres" {
+  usecase "Lancer un scraping" as S
+  usecase "Choisir les sources\net les filtres" as F
+  usecase "Suivre l'exécution\n(job et connecteurs)" as J
+  usecase "Annuler un job" as X
+  usecase "Importer un AO\nmanuellement" as U
+  usecase "Gérer les planifications" as G
+  usecase "Créer une planification\n(préréglage, intervalle, cron)" as G1
+  usecase "Activer / désactiver" as G2
+  usecase "Exécuter immédiatement" as G3
+  usecase "Exécuter un scraping\nplanifié" as SP
+}
+C --> S
+C --> U
+A --> G
+P --> SP
+S ..> F : <<include>>
+J ..> S : <<extend>>
+X ..> J : <<extend>>
+G1 --|> G
+G2 --|> G
+G3 --|> G
+A -up-|> C
+@enduml

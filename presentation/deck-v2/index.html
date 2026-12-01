@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SmartTender AI: from a detected tender to a validated response file</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="assets/css/deck.css">
+<link rel="stylesheet" href="assets/css/journey.css">
+</head>
+<body>
+<main id="stage">
+
+<!-- 1. title -->
+<section class="slide" data-id="title" data-theme="light" data-nofoot="1" aria-label="Title">
+  <div class="title-logos">
+    <img src="assets/logos/inetum-light.svg" alt="Inetum" style="height:34px">
+    <img src="assets/logos/enicarthage.jpg" alt="ENICarthage" style="height:92px">
+    <img src="assets/logos/carthage.jpg" alt="Université de Carthage" style="height:108px">
+  </div>
+  <h1 class="title-big" style="margin-top:112px">SmartTender <span>AI</span></h1>
+  <p class="title-sub">From a detected tender to a validated response file.</p>
+  <p class="title-credit"><strong>Sahar Jleli</strong>, presenting the work of Farah Jamoussi, Ahmed Ltayef and Sahar Jleli. Supervised at Inetum Tunisie by Skander Kechiche and Hanen Chakroun. ENICarthage, summer internship, 2 July to 2 September 2026.</p>
+  <div class="band"></div>
+  <svg class="abs title-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0"></svg>
+</section>
+
+<!-- 2. inetum -->
+<section class="slide" data-id="inetum" data-theme="light" aria-label="Inetum and Inetum Tunisie">
+  <h2 class="t">For Inetum Tunisie, tenders are a main route to public buyers and funders</h2>
+  <div class="abs" style="left:96px;top:246px;width:900px">
+    <div style="display:flex;gap:56px">
+      <div><div class="fig">≈ 27,000</div><div class="fig-l">employees</div></div>
+      <div><div class="fig">19</div><div class="fig-l">countries</div></div>
+      <div><div class="fig">€2.4 B</div><div class="fig-l">revenue in 2024</div></div>
+    </div>
+    <div class="units" id="units" style="margin-top:32px"></div>
+    <p class="note" style="margin-top:24px;font-size:24px">One square is 100 people. Teal marks Inetum Tunisie, about 350 people in 2022.</p>
+    <p class="note" style="margin-top:22px;font-size:26px">A digital services group, formerly GFI Informatique, renamed Inetum in 2020. Consulting, integration, application development and managed services.</p>
+  </div>
+  <div class="abs" style="left:1090px;top:246px;width:734px" data-b="1">
+    <h3 style="font-size:52px;letter-spacing:-.015em">Inetum Tunisie</h3>
+    <p class="note" style="margin-top:8px;font-size:25px">Tunis, Les Berges du Lac 2, for local and international clients.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;margin-top:38px;font:600 27px/1.2 var(--head)">
+      <div style="display:flex;align-items:center;gap:14px" id="act-erp"></div>
+      <div style="display:flex;align-items:center;gap:14px" id="act-app"></div>
+      <div style="display:flex;align-items:center;gap:14px" id="act-cloud"></div>
+      <div style="display:flex;align-items:center;gap:14px" id="act-ai"></div>
+    </div>
+    <hr class="rule-h" style="margin:40px 0 36px">
+    <p style="font:600 36px/1.28 var(--head);letter-spacing:-.008em;text-wrap:balance">Public buyers and funders choose suppliers through tenders, so its commercial department asked for this tool.</p>
+  </div>
+  <svg class="abs units-link" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <p class="abs muted" style="left:96px;bottom:74px;font-size:18px">Group figures: inetum.com. Tunisia headcount: Inetum press release, November 2022.</p>
+</section>
+
+<!-- 3. need -->
+<section class="slide" data-id="need" data-theme="light" aria-label="The need">
+  <h2 class="t">Four manual steps, and one missed deadline eliminates the bid</h2>
+  <svg class="abs need-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:96px;top:494px;width:1728px;display:grid;grid-template-columns:repeat(4,1fr);gap:40px">
+    <div><div class="step-t">Watch portals one by one</div><p class="step-p">TUNEPS, J360 and ministry sites, every day, copying details by hand.</p></div>
+    <div><div class="step-t">Read every file</div><p class="step-p">Long specifications and annexes, often scanned, read end to end.</p></div>
+    <div><div class="step-t">Ctrl+F through CVs</div><p class="step-p">A search for <code>ERP</code> misses <code>progiciel de gestion intégré</code>.</p></div>
+    <div><div class="step-t">Retype each CV</div><p class="step-p">Into the funder's format, by hand. An expert can be questioned on every line.</p></div>
+  </div>
+  <div class="abs question" style="left:96px;right:96px;top:768px" data-b="1">How can we detect tenders, match consultants and draft the response automatically, without compromising data confidentiality or the truth of the documents?</div>
+</section>
+
+<!-- 4. scrum -->
+<section class="slide" data-id="scrum" data-theme="light" aria-label="Scrum">
+  <h2 class="t">A one-week Design Sprint, then four two-week Scrum sprints</h2>
+  <svg class="abs tl-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" id="tl-cols" style="left:96px;right:96px;top:338px"></div>
+  <div class="abs" style="left:96px;right:96px;top:690px;padding-top:32px;border-top:1px solid var(--line);display:grid;grid-template-columns:1.25fr .9fr 1.45fr 1fr;gap:40px" data-b="1">
+    <div><div class="role-l">Product Owner</div><div class="role-v">Skander Kechiche, Hanen Chakroun</div></div>
+    <div><div class="role-l">Scrum Master</div><div class="role-v">Ahmed Ltayef</div></div>
+    <div><div class="role-l">Development team</div><div class="role-v">Farah Jamoussi, Ahmed Ltayef, Sahar Jleli</div></div>
+    <div><div class="role-l">Stakeholders</div><div class="role-v">Commercial department</div></div>
+  </div>
+  <p class="abs note" style="left:96px;right:96px;top:832px;font-size:26px" data-b="1">Every sprint ran planning, daily meetings, a review with a live demo, and a retrospective. <strong>25 user stories</strong> in the backlog, one branch per developer, merged to <code>main</code> only when tests pass.</p>
+</section>
+
+<!-- 5. journey -->
+<section class="slide journey" data-id="journey" data-theme="navy" aria-label="One tender, four phases">
+  <h2 class="t" style="max-width:1560px">Let's follow one tender, AO 42/2026, from the portal to an approved response file</h2>
+  <div class="scene" style="width:1728px;top:252px">
+    <div class="paper jr-doc">
+      <div class="jr-doc-top"><span class="jr-src">TUNEPS</span><span>Appel d'offres national N° 42/2026</span></div>
+      <div class="jr-doc-t">Plateforme de gestion du système d'information ministériel</div>
+      <div class="jr-doc-sub">Web and mobile platform, migration, maintenance</div>
+      <dl class="jr-f">
+        <dt>Buyer</dt><dd>Ministère des Technologies de la Communication</dd>
+        <dt>Deadline</dt><dd class="mono">15 Oct 2026, 10:00</dd>
+        <dt>Budget</dt><dd class="mono">2,400,000 TND</dd>
+        <dt>Place</dt><dd>Tunis, Tunisia</dd>
+      </dl>
+      <div class="jr-req-h">Asks for</div>
+      <div class="jr-req"><span>Java / Spring Boot</span><span>Angular or React</span><span>PostgreSQL</span><span>Docker, Kubernetes</span><span>CI/CD</span><span>Security, identity</span></div>
+      <div class="jr-doc-foot">Sample tender from the project's test set. Fictional.</div>
+    </div>
+    <div class="jr-phases">
+      <div class="jr-line"></div>
+      <div class="jr-ph"><div class="jr-n">1</div><div><div class="jr-name">Detection</div><div class="jr-q">Is this tender for us?</div></div><div class="jr-a">Found, read and scored</div></div>
+      <div class="jr-ph"><div class="jr-n">2</div><div><div class="jr-name">Matching</div><div class="jr-q">Who could deliver it?</div></div><div class="jr-a">Consultants ranked, with evidence</div></div>
+      <div class="jr-ph human"><div class="jr-n">3</div><div><div class="jr-name">Selection</div><div class="jr-q">Who do we propose?</div></div><div class="jr-a">A person decides</div></div>
+      <div class="jr-ph"><div class="jr-n">4</div><div><div class="jr-name">Dossier</div><div class="jr-q">What do we send?</div></div><div class="jr-a">Drafted, checked, approved</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. p1find -->
+<section class="slide journey" data-id="p1find" data-theme="navy" data-phase="1" data-pname="Detection" data-status="Found twice, kept once" aria-label="Detection: collect, deduplicate, read">
+  <h2 class="t">Robots watch the portals, drop the duplicates, and read even the scanned pages</h2>
+  <div class="scene">
+    <svg class="p1-path" width="1164" height="700"></svg>
+    <div class="panel p1-portal" style="top:30px" id="p1-tuneps"></div>
+    <div class="panel p1-portal" style="top:400px" id="p1-j360"></div>
+    <div class="p1-gate"></div>
+    <div class="p1-gate-l lbl">validate · normalise</div>
+    <div class="p1-ao"><div class="a">AO 42/2026</div><div class="b">Plateforme SI</div><span class="p1-x2">×2</span></div>
+    <div class="p1-dedup"><b>Seen on two portals, kept once</b><span>same URL · same hash · or ≥ 92% similar text</span></div>
+    <div class="paper p1-page dig"><h4>Page 1 · Avis</h4><i></i><i style="width:84%"></i><i></i><i style="width:62%"></i><i></i><i style="width:78%"></i><i style="width:40%"></i></div>
+    <div class="paper p1-page scan">
+      <div class="p1-scan-layer"></div>
+      <div class="p1-text-layer"></div>
+      <div class="p1-scanbar"></div>
+    </div>
+    <div class="p1-pcap">
+      <div><span class="ok">●</span> Page 1 has text: kept</div>
+      <div><span style="color:#F5B83D">●</span> Page 2 is a scan: OCR</div>
+    </div>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="rule" data-b="0"><div class="who-k">Rules · no model</div><div class="who-n plain">Connectors</div><div class="who-d">A Playwright robot opens TUNEPS like a browser. One isolated task per portal.</div></div>
+    <div class="who" data-k="rule" data-b="1"><div class="who-k">Rules · no model</div><div class="who-n plain">Deduplication</div><div class="who-d">Cheapest test first. The duplicate is dropped, but its trace is kept.</div></div>
+    <div class="who" data-k="local" data-b="2"><div class="who-k">Local model · our server</div><div class="who-n">Tesseract OCR</div><div class="who-d">Reads a scanned page only when it has under 120 characters of text.</div></div>
+    <div class="who" data-k="llm" data-b="2"><div class="who-k">Hosted LLM · optional</div><div class="who-n">mistral-small</div><div class="who-d">Can repair OCR text. Refused if it shortens it below 75%.</div></div>
+  </div>
+</section>
+
+<!-- 7. p1score -->
+<section class="slide journey" data-id="p1score" data-theme="navy" data-phase="1" data-pname="Detection" data-status="Highly relevant · 0.88" aria-label="Detection: explainable score and notification">
+  <h2 class="t">Then it scores the tender on six criteria, and explains each one in a sentence</h2>
+  <div class="scene">
+    <div class="p1-crit"></div>
+    <div class="p1-gauge"><svg width="300" height="300" viewBox="0 0 300 300"></svg><div class="g-num">0.88</div><div class="g-sub">relevance score</div></div>
+    <div class="p1-band"><span class="pill solid">Highly relevant, at or above 0.75</span></div>
+    <div class="p1-funnel">
+      <div class="lbl">Across the whole corpus</div>
+      <div class="fn"><div class="fn-a"><b data-n="572">572</b><span>notices scored</span></div><div class="fn-bar" style="width:100%"></div></div>
+      <div class="fn"><div class="fn-a"><b data-n="88">88</b><span>reach the relevant bands</span></div><div class="fn-bar" style="width:15.4%;background:#2FD9C7;opacity:.7"></div></div>
+      <div class="fn"><div class="fn-a"><b data-n="36">36</b><span>highly relevant</span></div><div class="fn-bar" style="width:6.3%;background:#2FD9C7"></div></div>
+    </div>
+    <div class="p1-toast"><div class="bell"></div><div><b>New highly relevant tender</b><span>AO 42/2026 · Plateforme SI · closes 15 Oct. In the app and by email.</span></div></div>
+    <p class="p1-note cap">Criterion values are illustrative, on the sample tender. Corpus figures were measured on the platform.</p>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="rule" data-b="0"><div class="who-k">Rules · no model, on purpose</div><div class="who-n plain">Relevance score</div><div class="who-d">Six weighted criteria, saved with their weights. Missing data stays neutral.</div></div>
+    <div class="who" data-k="local" data-b="1"><div class="who-k">Local model · CPU</div><div class="who-n">multilingual MiniLM</div><div class="who-d">Meanwhile, the tender's text is cut into passages and indexed by meaning.</div></div>
+    <div class="who" data-k="rule" data-b="2"><div class="who-k">Rules · no model</div><div class="who-n plain">Notifications</div><div class="who-d">Only if it matches your interests, clears your floor, and fits your daily cap.</div></div>
+  </div>
+</section>
+
+<!-- 8. p2read -->
+<section class="slide journey" data-id="p2read" data-theme="navy" data-phase="2" data-pname="Matching" data-status="7 requirements read" aria-label="Matching: requirements and CV embeddings">
+  <h2 class="t">Matching starts by reading what the tender asks for, and every CV by meaning</h2>
+  <div class="scene">
+    <div class="paper p2-art">
+      <h4>Article 2 · Compétences techniques exigées</h4>
+      <p><mark>Java / Spring Boot</mark>, <mark>Angular ou React</mark>, <mark>PostgreSQL</mark>, <mark>Docker et Kubernetes</mark>, <mark>intégration continue (CI/CD)</mark>, <mark>sécurité applicative et gestion des identités</mark>. Une expérience en <mark>transformation digitale du secteur public</mark> est exigée.</p>
+    </div>
+    <div class="p2-reqs">
+      <div class="lbl">Requirements read</div>
+      <div class="chips"></div>
+    </div>
+    <div class="paper p2-cv">
+      <div class="h">CV · Profile A</div>
+      <div class="r">Java / Spring architect</div>
+      <i></i><i class="k" style="width:86%"></i><i></i><i class="k" style="width:70%"></i><i style="width:82%"></i><i></i><i class="k" style="width:60%"></i><i style="width:76%"></i><i></i><i style="width:50%"></i>
+    </div>
+    <div class="p2-strips"></div>
+    <div class="panel p2-map">
+      <svg width="574" height="360"></svg>
+      <h4>Close meaning, close numbers</h4>
+      <div class="p2-dot fr" style="left:40px;top:86px"><i></i><div>progiciel de gestion intégré<small>tender · French</small></div></div>
+      <div class="p2-dot" style="left:40px;top:150px"><i></i><div>ERP rollout, SAP modules<small>CV · English</small></div></div>
+      <div class="p2-dot fr" style="left:268px;top:202px"><i></i><div>API REST en Spring Boot<small>tender · French</small></div></div>
+      <div class="p2-dot" style="left:268px;top:262px"><i></i><div>Built REST APIs in Spring<small>CV · English</small></div></div>
+      <div class="p2-dot far" style="left:390px;top:72px"><i></i><div>road works<small>unrelated</small></div></div>
+      <p class="cap">Ctrl+F for “ERP” misses “progiciel de gestion intégré”. Vectors do not.</p>
+    </div>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="rule" data-b="1"><div class="who-k">Rules · first, always</div><div class="who-n plain">Redaction</div><div class="who-d">Names, emails and phones become [NOM], [EMAIL] before any text leaves.</div></div>
+    <div class="who" data-k="llm" data-b="1"><div class="who-k">Hosted LLM · optional</div><div class="who-n">mistral-small</div><div class="who-d">Structures the requirements at temperature 0. No key? An 87-term lexicon does it.</div></div>
+    <div class="who" data-k="local" data-b="2"><div class="who-k">Local model · CPU</div><div class="who-n">multilingual MiniLM</div><div class="who-d">Turns each CV passage into 384 numbers. CVs never leave the server.</div></div>
+    <div class="who" data-k="local" data-b="3"><div class="who-k">Local search index</div><div class="who-n">Qdrant</div><div class="who-d">Finds the nearest passages among about 6,800, in about 5 seconds.</div></div>
+  </div>
+</section>
+
+<!-- 9. p2rank -->
+<section class="slide journey" data-id="p2rank" data-theme="navy" data-phase="2" data-pname="Matching" data-status="Profile A ranks first · 0.74" aria-label="Matching: hybrid score, veto and evidence">
+  <h2 class="t">Each consultant gets a score from three signals, and sees the CV passages that earned it</h2>
+  <div class="scene">
+    <div class="p2-board">
+      <div class="p2-leg"><span><i style="background:#5B9BF0"></i>Similarity</span><span class="lg2"><i style="background:#2FD9C7"></i>Coverage</span><span class="lg3"><i style="background:#F08A4B"></i>Technologies</span></div>
+    </div>
+    <p class="p2-note n0">Similarity alone: every profile lands between <strong>0.60 and 0.66</strong>. The accountant ranks fourth.</p>
+    <p class="p2-note n2">On a real security tender, the lock refused <strong>275 profiles</strong> and kept 78.</p>
+    <div class="panel p2-formula">
+      <div class="eq">score =</div>
+      <div class="fx-row"><b style="color:#5B9BF0">0.45 × similarity</b><span>best CV passage, per requirement</span></div>
+      <div class="fx-row"><b style="color:#2FD9C7">+ 0.35 × coverage</b><span>share of the 7 requirements met</span></div>
+      <div class="fx-row"><b style="color:#F08A4B">+ 0.20 × technologies</b><span>named in the CV, word for word</span></div>
+    </div>
+    <div class="panel p2-veto"><b>Technology lock</b><span>No required technology in the CV: score 0, with the reason shown.</span></div>
+    <div class="panel p2-ev">
+      <h4>Why Profile A?</h4>
+      <div class="tags"><span class="ok">✓ Java</span><span class="ok">✓ Spring Boot</span><span class="ok">✓ PostgreSQL</span><span class="ok">✓ Docker</span><span class="ok">✓ Kubernetes</span><span class="no">✗ React</span></div>
+      <q>…designed <em>Spring Boot</em> microservices, deployed on <em>Kubernetes</em> with a GitLab <em>CI/CD</em> pipeline…</q>
+    </div>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="local" data-b="0"><div class="who-k">Local model · CPU</div><div class="who-n">multilingual MiniLM</div><div class="who-d">One search per requirement, to find each CV's best passage.</div></div>
+    <div class="who" data-k="rule" data-b="1"><div class="who-k">Rules · no model</div><div class="who-n plain">Hybrid score</div><div class="who-d">Adds coverage and named technologies, checked word for word.</div></div>
+    <div class="who" data-k="rule" data-b="2"><div class="who-k">Rules · no model</div><div class="who-n plain">Technology lock</div><div class="who-d">A well-written CV without the skills cannot reach the top.</div></div>
+  </div>
+</section>
+
+<!-- 10. p3select -->
+<section class="slide journey" data-id="p3select" data-theme="navy" data-phase="3" data-pname="Selection" data-status="2 retained · selection locked" aria-label="Selection: a person decides, then it is locked">
+  <h2 class="t">Selection: a person decides who goes into the dossier, then the choice is locked</h2>
+  <div class="scene">
+    <div class="p3-cards"></div>
+    <div class="validate"><span class="vi"></span><span class="vt">Validate the selection</span></div>
+    <div class="p3-facts">
+      <div class="p3-stamp"><b><span class="si"></span>Selection locked</b><span>by operator<br>07/10/2026 · 12:30</span></div>
+      <div class="p3-fact" data-f="1"><span class="fi" data-i="server"></span><div>Ranking recomputed on the server<small>not taken from the browser</small></div></div>
+      <div class="p3-fact" data-f="2"><span class="fi" data-i="file-lock-2"></span><div>Refused profiles stay on record<small>with who, when and why</small></div></div>
+      <div class="p3-fact" data-f="3"><span class="fi" data-i="eye-off"></span><div>“Not examined” never becomes “refused”<small>they are different facts</small></div></div>
+    </div>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="human" data-b="0"><div class="who-k">A person</div><div class="who-n plain">Business officer</div><div class="who-d">Retains or rejects each profile, with an optional reason.</div></div>
+    <div class="who" data-k="rule" data-b="2"><div class="who-k">Rules · no model</div><div class="who-n plain">Audit record</div><div class="who-d">Scores are copied in, so a later CV import cannot rewrite them.</div></div>
+    <div class="who-note" data-b="0"><span class="ni"></span>No AI model in this phase.</div>
+  </div>
+</section>
+
+<!-- 11. p4draft -->
+<section class="slide journey" data-id="p4draft" data-theme="navy" data-phase="4" data-pname="Dossier" data-status="Drafts generated, watermarked" aria-label="Dossier: templates, rewording and guards">
+  <h2 class="t">Templates fill themselves, and the LLM may reword a CV, but it can never invent</h2>
+  <div class="scene">
+    <div class="paper p4-tpl">
+      <div class="bar"><span class="ti"></span>Funder CV template · .docx</div>
+      <dl style="margin:6px 0 0"></dl>
+    </div>
+    <div class="p4-kinds"></div>
+    <div class="panel p4-box src"><div class="lbl"><span>Source · consultant's CV</span><span>English</span></div><div class="tx">Built REST APIs in Spring Boot for a banking platform, 2021 to 2023.</div></div>
+    <div class="p4-arrow"><span class="ai"></span>mistral-small rewords in the tender's French</div>
+    <div class="panel p4-box a1"><div class="lbl"><span>Rewording 1</span><span class="v1"></span></div><div class="tx">Conception d'API REST en Spring Boot pour une plateforme bancaire (2021 à 2023).</div><div class="vd ok">✓ Accepted: every claim is in the source</div></div>
+    <div class="p4-guards">
+      <div class="lbl">Guards, run by code on every sentence</div>
+      <div class="row">
+        <div class="gd" data-g="tech"><b>Technologies <span class="mk">·</span></b><small>lexicon</small></div>
+        <div class="gd" data-g="acr"><b>Acronyms <span class="mk">·</span></b><small>API, REST</small></div>
+        <div class="gd" data-g="year"><b>Years <span class="mk">·</span></b><small>in the CV</small></div>
+        <div class="gd" data-g="sem"><b>Meaning <span class="mk">·</span></b><small>≥ 0.22</small></div>
+      </div>
+    </div>
+    <div class="panel p4-box a2"><div class="lbl"><span>Rewording 2</span><span></span></div><div class="tx">Expert <s>SAP</s> depuis <s>2015</s>, conception d'API REST en Spring Boot.</div><div class="vd no">✗ Rejected: “SAP” and “2015” are not in the CV. Source text kept.</div></div>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="rule" data-b="0"><div class="who-k">Rules · templates are data</div><div class="who-n plain">Template fill</div><div class="who-d">Any .docx or .pptx with named placeholders. A new format needs no code.</div></div>
+    <div class="who" data-k="llm" data-b="1"><div class="who-k">Hosted LLM · opt-in</div><div class="who-n">mistral-small</div><div class="who-d">Rewords missions in the tender's words. Temperature 0, CV redacted first.</div></div>
+    <div class="who" data-k="rule" data-b="2"><div class="who-k">Rules · enforced in code</div><div class="who-n plain">Anti-invention guards</div><div class="who-d">A technology, acronym or year missing from the CV means rejection.</div></div>
+    <div class="who" data-k="local" data-b="2"><div class="who-k">Local model · CPU</div><div class="who-n">multilingual MiniLM</div><div class="who-d">Each sentence must be backed by the CV: under 0.22 is rejected.</div></div>
+  </div>
+</section>
+
+<!-- 12. p4approve -->
+<section class="slide journey" data-id="p4approve" data-theme="navy" data-phase="4" data-pname="Dossier" data-status="Approved · exported" aria-label="Dossier: checks, approval, export and the learning loop">
+  <h2 class="t">Nothing leaves until a person approves it, and approved text guides the next draft</h2>
+  <div class="scene">
+    <div class="paper p4-doc" style="left:84px;top:22px;transform:rotate(5deg)"><h5>Cover letter</h5><div class="s">lettre.docx</div><i></i><i class="s2"></i><i></i><i></i><i class="s2"></i></div>
+    <div class="paper p4-doc" style="left:44px;top:10px;transform:rotate(2deg)"><h5>Compliance matrix</h5><div class="s">matrice.docx</div><i></i><i class="s2"></i><i></i><i></i><i class="s2"></i></div>
+    <div class="paper p4-doc front" style="left:0;top:0">
+      <h5>Adapted CV · Profile A</h5><div class="s">cv_profile_a.docx</div>
+      <i></i><i class="s2"></i><i></i><i></i><i class="s2"></i><i></i><i class="s2"></i><i></i><i></i><i class="s2"></i><i></i><i></i>
+      <div class="wm">EN ATTENTE DE VALIDATION</div>
+      <div class="stamp">APPROUVÉ</div>
+    </div>
+    <div class="p4-checks">
+      <div class="lbl">Automatic checks</div>
+      <div class="ck"><span class="ok">✓</span>Format</div>
+      <div class="ck"><span class="ok">✓</span>Prompt leakage</div>
+      <div class="ck"><span class="ok">✓</span>Completeness</div>
+      <div class="ck"><span class="ok">✓</span>Coherence</div>
+      <div class="ck-t">adapted CV: 289 ms</div>
+    </div>
+    <div class="panel p4-val"><b><span class="vi"></span>Approved by the validator</b><span>Re-rendered without the watermark, and without calling the model again.</span></div>
+    <div class="panel p4-zip">
+      <div class="h"><span class="zi"></span>dossier.zip</div>
+      <ul><li>MANIFESTE.txt</li><li>cv_profile_a.docx</li><li>cv_profile_b.docx</li><li>matrice.docx</li><li>lettre.docx</li></ul>
+      <div style="display:flex;gap:8px;margin-top:14px"><span class="pill teal mono">approved only</span><span class="pill teal mono">time-limited link</span></div>
+    </div>
+    <div class="p4-loop">
+      <svg width="1164" height="238"></svg>
+      <div class="lp-node" style="left:0;top:96px;width:330px"><b>past_responses</b><span>approved text, indexed</span></div>
+      <div class="lp-node" style="left:420px;top:96px;width:330px"><b>next similar tender</b><span>3 passages recalled</span></div>
+      <div class="lp-node" style="left:840px;top:96px;width:324px;border-color:rgba(245,184,61,.6)"><b style="color:#F5B83D">as style, not facts</b><span>guards still check the CV</span></div>
+    </div>
+  </div>
+  <div class="who-col">
+    <div class="who-h">Who does the work</div>
+    <div class="who" data-k="rule" data-b="0"><div class="who-k">Rules · no model</div><div class="who-n plain">Quality checks</div><div class="who-d">A blocking issue reverts that section to the source text.</div></div>
+    <div class="who" data-k="human" data-b="1"><div class="who-k">A person</div><div class="who-n plain">Validator</div><div class="who-d">Approves, or sends it back with a reason. Only approved files export.</div></div>
+    <div class="who" data-k="local" data-b="3"><div class="who-k">Local model · CPU</div><div class="who-n">multilingual MiniLM</div><div class="who-d">Recalls approved passages for the next draft, as style only.</div></div>
+    <div class="who" data-k="llm" data-b="3"><div class="who-k">Agent LLM · optional</div><div class="who-n">Research agent</div><div class="who-d">Profiles the buyer in up to 8 steps. Every fact keeps its source URL.</div></div>
+  </div>
+</section>
+
+<!-- 13. aimap -->
+<section class="slide" data-id="aimap" data-theme="navy" aria-label="AI engines">
+  <h2 class="t">Five AI engines with narrow jobs, and the rest is rule-based on purpose</h2>
+  <svg class="abs mx-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<!-- 14. pipeline -->
+<section class="slide" data-id="pipeline" data-theme="light" aria-label="Full pipeline, each step opens">
+  <h2 class="t" style="max-width:1230px">Under the hood: the same journey as 23 steps, and each one opens on click</h2>
+  <div class="legend"></div>
+  <div class="abs" style="left:0;top:186px;width:1920px;height:830px;overflow:hidden"><div class="world"></div></div>
+  <div class="pop-wrap"><div class="pop" role="dialog" aria-modal="true" aria-label="Pipeline step"></div></div>
+</section>
+
+<!-- 15. tech -->
+<section class="slide" data-id="tech" data-theme="light" aria-label="Technical choices">
+  <h2 class="t">We chose open-source layers that run on a CPU and keep data in-house by default</h2>
+  <svg class="abs tech-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" id="tech-rows" style="left:640px;top:246px;width:1184px"></div>
+</section>
+
+<!-- 16. results -->
+<section class="slide" data-id="results" data-theme="light" aria-label="Results">
+  <h2 class="t">Scoring cut 572 notices to a justified short list of 88, and a CV takes 289 ms without the LLM</h2>
+  <div class="abs" style="left:96px;top:232px;width:860px">
+    <div style="display:flex;gap:56px;align-items:flex-end">
+      <div><div class="res-n" data-count="572">572</div><div class="res-l">notices evaluated</div></div>
+      <div><div class="res-n" data-count="88">88</div><div class="res-l">reach the relevant bands</div></div>
+      <div><div class="res-n" data-count="36">36</div><div class="res-l">highly relevant</div></div>
+    </div>
+    <div class="seg-bar" id="res-seg" style="margin-top:38px"></div>
+    <div class="leg" style="margin-top:14px" id="res-leg"></div>
+  </div>
+  <svg class="abs res-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:96px;right:96px;top:640px;padding-top:36px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 1fr;gap:56px" data-b="1">
+    <div>
+      <div style="display:flex;align-items:baseline;gap:14px"><span class="res-n" style="font-size:50px">851 / 854</span></div>
+      <div class="seg-bar" style="height:10px;margin-top:12px"><i style="flex:851;background:var(--success)"></i><i style="flex:12;background:var(--warning)"></i></div>
+      <p class="res-l">backend tests passing, in about 44 seconds. The 3 failures appear to come from test set-up and the environment. 65% statement coverage.</p>
+    </div>
+    <div>
+      <div class="res-n" style="font-size:50px">462 CVs</div>
+      <p class="res-l" style="margin-top:22px">indexed, with about 6,800 passages searched in about 5 s per job description. Timelines read for 91% of CVs.</p>
+    </div>
+    <div>
+      <div class="res-n" style="font-size:50px">7 selections</div>
+      <p class="res-l" style="margin-top:22px">frozen and 6 validated, with 168 tests on document generation. One real matrix: 42% covered, 17 items left to write.</p>
+    </div>
+  </div>
+  <p class="abs muted" style="left:96px;bottom:74px;font-size:18px">Measured on the platform's corpus at the time of the report. The test run dates from 3 November 2026.</p>
+</section>
+
+<!-- 17. future -->
+<section class="slide" data-id="future" data-theme="light" data-foot="navy" aria-label="Future prospects">
+  <div class="band" style="height:304px"></div>
+  <h2 class="t">Next: verified identities, complete data, and a platform that learns from outcomes</h2>
+  <svg class="abs fu-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:96px;right:96px;top:826px;display:flex;align-items:flex-end;justify-content:space-between;color:#fff" data-b="1">
+    <p style="font:600 42px/1.2 var(--head);letter-spacing:-.015em;max-width:1200px;text-wrap:balance">AI improves the result. A person decides, and every decision can be traced.</p>
+    <p style="font:600 42px/1 var(--head);color:#2FD9C7">Thank you.</p>
+  </div>
+</section>
+
+<!-- ========== Backup, press Q ========== -->
+
+<section class="slide" data-id="embed" data-q="Backup 1" data-theme="navy" aria-label="Embedding model choice">
+  <h2 class="t">We chose the multilingual model because it recognises unrelated texts</h2>
+  <svg class="abs em-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <div class="abs" style="left:1216px;top:236px;width:608px;display:flex;flex-direction:column;gap:30px" id="em-points"></div>
+</section>
+
+<section class="slide" data-id="hybrid" data-q="Backup 2" data-theme="navy" aria-label="Hybrid score">
+  <h2 class="t">Cosine alone cannot separate candidates, so the score adds coverage, technologies and a veto</h2>
+  <svg class="abs hy-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<section class="slide" data-id="guard" data-q="Backup 3" data-theme="navy" aria-label="LLM under guard">
+  <h2 class="t">The LLM may reword. Code, not the prompt, stops it from inventing</h2>
+  <svg class="abs gd-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<section class="slide" data-id="rag" data-q="Backup 4" data-theme="navy" aria-label="Retrieval and RAG">
+  <h2 class="t">Four collections, and only approved text is recalled for the LLM, as style, never as facts</h2>
+  <div class="abs" style="left:96px;top:206px;width:1728px;display:grid;grid-template-columns:318px 492px 1fr;font:700 22px/1 var(--body);color:var(--muted)"><span>Source</span><span style="padding-left:110px">Qdrant collection</span><span>What it feeds</span></div>
+  <div class="abs" id="rag-rows" style="left:96px;top:232px;width:1728px"></div>
+  <svg class="abs rag-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+  <p class="abs note" style="left:96px;right:96px;top:722px;font-size:26px" data-b="1"><strong>Why Qdrant:</strong> filtered search, a network service and managed persistence, where FAISS is a library with neither. 384 dimensions, cosine, passages of 1,200 characters with 150 overlap.</p>
+  <p class="abs note" style="left:96px;right:96px;top:836px;font-size:26px" data-b="2"><strong>The loop works end to end:</strong> the first approval wrote 4 passages into <code>past_responses</code>, and the next generation recalled 3. Even then, every rewording is checked against the consultant's own CV.</p>
+</section>
+
+<section class="slide" data-id="agent" data-q="Backup 5" data-theme="navy" aria-label="Research agent">
+  <h2 class="t">One true agent: the model picks its next action, inside hard limits</h2>
+  <svg class="abs ag-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<section class="slide" data-id="q1" data-q="Backup 6" data-theme="light" aria-label="Backup: ranking quality">
+  <h2 class="q-t">How good is the ranking? We measured separation and veto rate, not yet precision</h2>
+  <table class="tbl" style="margin-top:44px">
+    <tr><th style="width:36%">Measure</th><th style="width:20%">Result</th><th>What it tells us</th></tr>
+    <tr><td>Best-passage median, 344 CVs</td><td class="num">0.635 vs 0.603</td><td>In domain and out of domain are barely apart with cosine alone</td></tr>
+    <tr><td>Highest best-passage score</td><td class="num">0.715 vs 0.752</td><td>The top out-of-domain CV beats the top in-domain CV, so a veto is needed</td></tr>
+    <tr><td>Technology veto, one real tender</td><td class="num">275 refused, 78 kept</td><td>The veto carries most of the discrimination</td></tr>
+    <tr><td>Accountant job description</td><td class="num">87% to 89%</td><td>Staff and Senior Accountant profiles rank first</td></tr>
+    <tr><td>Security tender naming 1 technology</td><td class="num">Accountant 2nd</td><td>With so few named technologies the lock is weak, hence a labelled set</td></tr>
+  </table>
+  <p style="margin-top:44px;font:600 32px/1.3 var(--head);max-width:1560px;text-wrap:balance">We have no labelled ground truth, so no precision or recall. <code style="font-size:.8em">scripts/evaluer_matching.py</code> exists, and a labelled set is the next step.</p>
+</section>
+
+<section class="slide" data-id="q2" data-q="Backup 7" data-theme="light" aria-label="Backup: existing tools">
+  <h2 class="q-t">Why not an existing tool? Loopio and Responsive reuse answers, but don't watch Tunisian portals</h2>
+  <table class="tbl" style="margin-top:36px">
+    <tr><th style="width:21%">Criterion</th><th style="width:24%">Manual process</th><th style="width:26%">Loopio, Responsive</th><th>SmartTender AI</th></tr>
+    <tr><td>Tunisian notices</td><td>By hand, portal by portal</td><td>Not covered</td><td class="ours">Automatic, TUNEPS and J360, scheduled</td></tr>
+    <tr><td>Understanding files</td><td>Human reading</td><td>Weak, focused on answers</td><td class="ours">Text extraction, OCR, explainable score</td></tr>
+    <tr><td>Finding profiles</td><td>Exact keywords, memory</td><td>Partial</td><td class="ours">Multilingual semantic matching with evidence</td></tr>
+    <tr><td>Response file</td><td>CVs retyped by hand</td><td>Content reuse, facts unchecked</td><td class="ours">Funder format, guards, traced approval</td></tr>
+    <tr><td>CV confidentiality</td><td>Shared folders</td><td>Data with a third party</td><td class="ours">Hosted locally, redacted before external calls</td></tr>
+    <tr><td>Cost</td><td>High human cost</td><td>Recurring SaaS licences</td><td class="ours">Open-source bricks on a CPU</td></tr>
+  </table>
+</section>
+
+<section class="slide" data-id="q3" data-q="Backup 8" data-theme="light" aria-label="Backup: tests">
+  <h2 class="q-t">Why do 3 tests fail? One depends on the environment, two appear to be test set-up</h2>
+  <div class="abs" style="left:96px;top:236px;width:800px">
+    <table class="tbl">
+      <tr><th>Test</th><th>Cause</th></tr>
+      <tr><td class="num" style="font-size:19px">test_a_digital_pdf_yields_its_text</td><td>The PDF has under 120 characters, so where Tesseract is installed it goes to OCR</td></tr>
+      <tr><td class="num" style="font-size:19px">test_a_digest_batches_the_period</td><td>Patches <code>email_enabled</code> on the class, then the constructor overwrites it. Not yet confirmed by a rerun</td></tr>
+      <tr><td class="num" style="font-size:19px">test_a_digest_is_not_sent_twice…</td><td>Same apparent cause</td></tr>
+    </table>
+  </div>
+  <svg class="abs q3-art" width="1920" height="1080" viewBox="0 0 1920 1080" style="left:0;top:0;pointer-events:none"></svg>
+</section>
+
+<section class="slide" data-id="q4" data-q="Backup 9" data-theme="light" aria-label="Backup: known gaps">
+  <h2 class="q-t">Is it production-ready? Not yet, and these are the known gaps</h2>
+  <table class="tbl" style="margin-top:36px">
+    <tr><th style="width:30%">Gap</th><th style="width:38%">Impact</th><th>Fix</th></tr>
+    <tr><td>No login or roles</td><td>Approvals and tenant isolation can't be trusted against a hostile client</td><td>Authentication gateway, identity derived from it</td></tr>
+    <tr><td>Agent page fetch skips the SSRF guard</td><td>A malicious page could steer the agent to internal services</td><td>Apply <code>assert_public_url</code>, including on redirects</td></tr>
+    <tr><td>API can load the embedding model</td><td>Risk of being killed for memory: 470 MB model in a 768 MB container</td><td>Move both calls to <code>worker-ai</code></td></tr>
+    <tr><td>Default credentials, open Qdrant</td><td>Fine locally, not in production</td><td>Harden before any deployment</td></tr>
+    <tr><td>No CI or frontend tests</td><td>Quality depends on developers running the checks</td><td>Add CI and frontend tests</td></tr>
+  </table>
+</section>
+
+<section class="slide" data-id="q5" data-q="Backup 10" data-theme="light" aria-label="Backup: data protection">
+  <h2 class="q-t">How is personal data protected, and what can the guards not catch?</h2>
+  <div class="abs" style="left:96px;top:240px;width:820px;display:flex;flex-direction:column;gap:30px" id="q5-left"></div>
+  <div class="abs" style="left:1000px;top:240px;width:824px">
+    <h3 style="font-size:34px">What the guards cannot catch</h3>
+    <p style="margin-top:18px;font-size:28px;line-height:1.4">A rewrite can still soften a fact or stay vague without being provably wrong.</p>
+    <p class="note" style="margin-top:26px;font-size:26px">That is why rewording is opt-in, every document is watermarked until approved, and a person reads it before it can leave.</p>
+    <hr class="rule-h" style="margin:36px 0">
+    <h3 style="font-size:34px">Why thresholds stay modest</h3>
+    <p class="note" style="margin-top:18px;font-size:26px">Only 0.064 separates unrelated text from a faithful compression. Fitting a stricter gate to five measured points would look rigorous and reject good work.</p>
+  </div>
+</section>
+
+</main>
+
+<script src="assets/js/icons.js"></script>
+<script src="assets/js/pipeline-data.js"></script>
+<script src="assets/js/engine.js"></script>
+<script src="assets/js/pipeline.js"></script>
+<script src="assets/js/slides-a.js"></script>
+<script src="assets/js/slides-b.js"></script>
+<script src="assets/js/journey.js"></script>
+</body>
+</html>

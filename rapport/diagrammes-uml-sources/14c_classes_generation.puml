@@ -1,0 +1,105 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+hide circle
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam defaultFontSize 13
+skinparam nodesep 45
+skinparam ranksep 55
+
+class Tender {
+  - id : UUID
+  - title : string
+  - reference : string
+  --
+  + candidates() : list<CV>
+}
+class CV {
+  - id : UUID
+  - display_name : string
+  - extracted_text : text
+  - structure : json
+  --
+  + extract_structure() : CvStructure
+}
+class Shortlist {
+  - id : UUID
+  - tenant_id : string
+  - tender_title : string
+  - status : open | validated | archived
+  - requirements : json
+  - required_technologies : string[]
+  - weights : json
+  - kept_total : int
+  - vetoed_total : int
+  - validated_by : string
+  - validated_at : datetime
+  --
+  + build(outcome) : Shortlist
+  + validate(actor) : void
+  + retained_entries() : list<ShortlistEntry>
+}
+class ShortlistEntry {
+  - id : UUID
+  - rank : int
+  - label : string
+  - score : float
+  - similarity : float
+  - coverage : float
+  - technology_ratio : float
+  - matched_technologies : string[]
+  - vetoed : bool
+  - evidence : json
+  - decision : pending | retained | rejected
+  - decided_by : string
+  - decided_at : datetime
+  --
+  + apply_decision(decision, actor, note) : void
+}
+class DocumentTemplate {
+  - id : UUID
+  - tenant_id : string
+  - key : string
+  - kind : string
+  - funder : string
+  - version : int
+  - is_active : bool
+  - storage_key : string
+  - sha256 : string
+  - variables : string[]
+  --
+  + discover_variables() : set<string>
+  + check_variables(kind) : list<string>
+  + render(context) : bytes
+}
+class GeneratedDocument {
+  - id : UUID
+  - tenant_id : string
+  - kind : string
+  - label : string
+  - template_key : string
+  - template_version : int
+  - version : int
+  - status : draft | approved | superseded
+  - watermarked : bool
+  - empty_fields : string[]
+  - adaptation : json
+  - qa : json
+  - generated_by : string
+  - approved_by : string
+  - approved_at : datetime
+  --
+  + approve(actor) : void
+  + reject(note) : void
+  + presigned_url() : string
+}
+
+Tender "0..1" -- "0..*" Shortlist : est figé en >
+Shortlist "1" *-- "1..*" ShortlistEntry : contient >
+CV "0..1" -- "0..*" ShortlistEntry : est classé dans >
+Shortlist "0..1" -- "0..*" GeneratedDocument : produit >
+ShortlistEntry "0..1" -- "0..*" GeneratedDocument : concerne <
+DocumentTemplate "0..1" -- "0..*" GeneratedDocument : met en forme >
+CV "0..1" -- "0..*" GeneratedDocument : est la source de >
+@enduml

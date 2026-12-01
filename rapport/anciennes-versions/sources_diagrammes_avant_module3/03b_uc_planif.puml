@@ -1,0 +1,20 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+left to right direction
+skinparam defaultFontSize 15
+actor "Administrateur" as A
+actor "Planificateur\n(Celery Beat)" as P
+rectangle "Gérer la veille : collecte planifiée" {
+  usecase "Gérer les planifications" as G
+  usecase "Créer une planification\n(préréglage, intervalle, cron)" as G1
+  usecase "Activer / désactiver\nune planification" as G2
+  usecase "Exécuter immédiatement" as G3
+  usecase "Exécuter un scraping\nplanifié" as SP
+}
+A --> G
+P --> SP
+G1 --|> G
+G2 --|> G
+G3 --|> G
+@enduml

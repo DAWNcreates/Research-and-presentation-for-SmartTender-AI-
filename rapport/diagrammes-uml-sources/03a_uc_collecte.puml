@@ -1,0 +1,18 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+skinparam defaultFontSize 15
+actor "Commercial" as C
+rectangle "Gérer la veille : collecte à la demande" {
+  usecase "Lancer un scraping" as S
+  usecase "Choisir les sources\net les filtres" as F
+  usecase "Suivre l'exécution\n(job et connecteurs)" as J
+  usecase "Annuler un job" as X
+  usecase "Importer un AO\nmanuellement" as U
+}
+C --> S
+C --> U
+S ..> F : <<include>>
+J ..> S : <<extend>>
+X ..> J : <<extend>>
+@enduml

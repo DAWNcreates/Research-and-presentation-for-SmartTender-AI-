@@ -1,0 +1,23 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+skinparam defaultFontSize 15
+actor "Commercial" as C
+actor "Service LLM\n(Mistral)" as LLM
+rectangle "Rapprocher CV et besoins" {
+  usecase "Rapprocher les CV\nd'un AO" as M
+  usecase "Rechercher des CV\npar fiche de poste" as R
+  usecase "Coller le texte ou\nimporter la fiche" as R1
+  usecase "Appliquer des filtres\n(âge, expérience, certifications,\nlangues, études, technologies)" as R2
+  usecase "Consulter le classement\net les preuves" as V
+  usecase "Extraire le profil\nstructuré du CV" as P
+}
+C --> M
+C --> R
+R ..> R1 : <<include>>
+M ..> V : <<include>>
+R ..> V : <<include>>
+R2 ..> R : <<extend>>
+R2 ..> P : <<include>>
+P --> LLM
+@enduml

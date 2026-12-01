@@ -1,0 +1,19 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+skinparam RectangleFontSize 14
+rectangle "Product Backlog\n(besoins du département commercial)" as PB #A8CBF0
+rectangle "Sprint Planning" as SP #CFE1F6
+rectangle "Sprint Backlog" as SB #A8CBF0
+rectangle "Sprint de 2 semaines\n+ points quotidiens (Teams)" as S #F0A030
+rectangle "Incrément livré\n(branche fusionnée sur main)" as INC #7FCFCF
+rectangle "Sprint Review\n(démonstration aux encadrants)" as SR #CFE1F6
+rectangle "Rétrospective" as RE #CFE1F6
+PB -right-> SP
+SP -right-> SB
+SB -down-> S
+S -left-> INC
+INC -left-> SR
+SR -down-> RE
+RE -up-> PB : ajustement\ndu backlog
+@enduml

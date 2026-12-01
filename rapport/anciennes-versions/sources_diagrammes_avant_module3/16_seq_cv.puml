@@ -1,0 +1,36 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+autonumber
+actor "Commercial" as C
+boundary "Page\nImport CVs" as V
+control "Cvs\nRouter" as API
+database "PostgreSQL\n/ MinIO" as DB
+queue "Redis" as Q
+control "Worker\n(extraction)" as W
+control "Indexation\n(ONNX)" as IDX
+database "Qdrant" as QD
+
+C -> V : fichiers / dossier / lien
+loop pour chaque fichier
+  V -> API : POST /cvs
+  API -> API : valider (taille, MIME réel,\ncontenu actif)
+  alt refusé
+    API --> V : 4xx + motif
+  else accepté
+    API -> DB : empreinte SHA-256 connue ?
+    alt nouveau CV
+      API -> DB : stocker l'original + INSERT cv
+      API -> Q : publier l'extraction
+      API --> V : 201 CV créé
+    else doublon
+      API --> V : CV existant
+    end
+  end
+end
+Q -> W : extraire(cv_id)
+W -> W : texte numérique,\nOCR par page si besoin
+W -> DB : texte, nom, intitulé
+W -> IDX : découper et vectoriser
+IDX -> QD : upsert des passages
+@enduml

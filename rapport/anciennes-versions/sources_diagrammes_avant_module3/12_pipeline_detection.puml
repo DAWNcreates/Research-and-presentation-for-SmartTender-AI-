@@ -1,0 +1,35 @@
+@startuml
+!include _style.iuml
+start
+partition "Collecte" {
+  :Scraping manuel, planifié\nou import manuel;
+  :Connecteur : récupérer → analyser → valider → normaliser;
+}
+partition "Ingestion" {
+  if (Doublon ?\nURL canonique → identifiant portail\n→ empreinte → similarité ≥ 0,92) then (oui)
+    :Rejet + preuve enregistrée,\nsource rattachée à l'AO existant;
+    stop
+  else (non)
+    :Attribution d'un UUID maître,\nstockage MinIO + insertion PostgreSQL;
+  endif
+}
+partition "Compréhension" {
+  :Téléchargement des pièces du dossier;
+  :Extraction du texte page par page;
+  if (Page sans texte exploitable ?) then (oui)
+    :OCR : rastérisation → nettoyage OpenCV → Tesseract;
+  endif
+  :Nettoyage (césures, ligatures);
+}
+partition "Évaluation" {
+  :Scoring pondéré et explicable\n(domaine, échéance, mots-clés, lieu, budget, acheteur);
+  :Attribution de la bande de pertinence;
+  if (AO pertinent ?) then (oui)
+    :Enrichissement (page de détail);
+  endif
+}
+partition "Diffusion" {
+  :Notification des utilisateurs concernés\n(in-app et e-mail);
+}
+stop
+@enduml

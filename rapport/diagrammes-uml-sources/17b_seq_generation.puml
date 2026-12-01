@@ -1,0 +1,51 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 15
+autonumber
+actor "Commercial" as C
+actor "Validateur" as VAL
+boundary "Panneau\nDossier" as V
+control "Documents /\nApproval Router" as API
+control "Génération\n(generate_cv)" as GEN
+control "Worker IA\n(adapt_cv_experiences)" as W
+participant "API\nMistral" as LLM
+control "Contrôle\nautomatique" as QA
+database "PostgreSQL\n/ MinIO" as DB
+database "Qdrant" as QD
+
+C -> V : type CV, gabarit, adapter
+V -> API : POST /shortlists/{id}/documents
+API -> DB : sélection validée ? profils retenus ?
+alt non validée / aucun profil
+  API --> V : 409 / 422
+else
+  API -> DB : gabarit actif
+  loop pour chaque profil retenu
+    API -> GEN : generate_cv(gabarit, cv, entry)
+    GEN -> GEN : build_cv_context()
+    opt adaptation demandée
+      GEN -> W : tâche (file ai)
+      W -> QD : recall_responses() (≤ 3 passages)
+      W -> LLM : missions caviardées
+      LLM --> W : reformulations
+      W -> W : 4 garde-fous
+      W --> GEN : expériences adaptées + rapport
+    end
+    GEN -> GEN : render_template() + filigrane
+    GEN -> QA : review(texte rendu)
+    opt contrôle bloquant
+      QA --> GEN : sections en échec
+      GEN -> GEN : repair_context() + nouveau rendu
+    end
+    GEN -> DB : stocker le brouillon (draft)
+  end
+  API --> V : 201 {produced, refused}
+end
+VAL -> V : approuver
+V -> API : POST /documents/{id}/approve
+API -> GEN : generate_cv(..., approved=True)\nsans LLM
+GEN --> API : document sans filigrane
+API -> DB : même clé, status = approved,\napproved_by, approved_at
+API -> QD : index_response() (past_responses)
+API --> V : 200 {status, indexed_passages}
+@enduml

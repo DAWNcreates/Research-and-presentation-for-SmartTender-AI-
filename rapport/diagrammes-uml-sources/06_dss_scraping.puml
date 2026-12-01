@@ -1,0 +1,19 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Commercial" as C
+participant ":Système SmartTender" as S
+C -> S : Ouvrir « Lancer un scraping »
+S --> C : Sources disponibles (état, raison d'indisponibilité)
+C -> S : Choisir les sources et les filtres, lancer
+alt filtres invalides
+  S --> C : 422 : champ en erreur détaillé
+else filtres valides
+  S --> C : 202 Accepté : identifiant du job
+  loop jusqu'à l'état terminal
+    C -> S : Consulter l'avancement du job
+    S --> C : État par connecteur (trouvés, ingérés, doublons)
+  end
+  S --> C : Job terminé (succès, partiel ou échec)\net nouveaux AO visibles dans la liste
+end
+@enduml

@@ -1,0 +1,20 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Commercial" as C
+participant ":Système SmartTender" as S
+C -> S : Sélectionner des CV (fichiers, dossier ou lien)
+loop pour chaque CV
+  S -> S : Valider le fichier (taille, type réel, contenu actif)
+  alt fichier refusé
+    S --> C : Motif du refus
+  else doublon (même empreinte SHA-256)
+    S --> C : CV déjà présent
+  else accepté
+    S --> C : CV enregistré (extraction en cours)
+  end
+end
+S -> S : Extraire le texte, identifier le candidat,\ndécouper et indexer les passages
+C -> S : Consulter la liste des CV
+S --> C : CV avec intitulé et état d'extraction
+@enduml

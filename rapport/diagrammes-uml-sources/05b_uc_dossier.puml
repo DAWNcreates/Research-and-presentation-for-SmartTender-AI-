@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+left to right direction
+skinparam defaultFontSize 15
+actor "Commercial" as C
+actor "Validateur" as VAL
+rectangle "Gérer le dossier de réponse" {
+  usecase "Figer le classement\nen sélection" as F
+  usecase "Retenir ou écarter\nun profil" as D
+  usecase "Valider la sélection\n(verrouillage)" as V
+  usecase "Générer les documents" as G
+  usecase "Générer le CV adapté" as G1
+  usecase "Générer la fiche expert" as G2
+  usecase "Générer la matrice\nde conformité" as G3
+  usecase "Générer la lettre\nd'accompagnement" as G4
+  usecase "Adapter les textes\nau vocabulaire de l'AO" as AD
+  usecase "Contrôler le document\n(contrôle automatique)" as Q
+  usecase "Exporter le dossier\n(ZIP + manifeste)" as E
+  usecase "Consulter le journal\nd'audit" as AU
+  usecase "Approuver ou renvoyer\nun document" as AP
+  usecase "Capitaliser dans le\nréférentiel des réponses" as I
+}
+actor "Service LLM\n(Mistral)" as LLM
+C --> F
+C --> D
+C --> V
+C --> G
+C --> E
+G <|-- G1
+G <|-- G2
+G <|-- G3
+G <|-- G4
+G ..> Q : <<include>>
+G1 <.. AD : <<extend>>
+E <.. AU : <<extend>>
+VAL --> AP
+AP ..> I : <<include>>
+AD --> LLM
+G4 --> LLM
+@enduml

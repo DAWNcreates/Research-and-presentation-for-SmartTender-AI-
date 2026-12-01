@@ -1,0 +1,177 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+hide circle
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam defaultFontSize 12
+skinparam nodesep 35
+skinparam ranksep 45
+
+class Source {
+  - id : int
+  - key : string
+  - name : string
+  - enabled : bool
+  - health : string
+  - circuit_state : string
+  - consecutive_failures : int
+  - last_run_at : datetime
+  --
+  + apply_outcome(outcome) : void
+  + recompute_health() : void
+  + success_rate() : float
+  + duplicate_ratio() : float
+}
+class Schedule {
+  - id : UUID
+  - name : string
+  - kind : interval | cron
+  - interval_seconds : int
+  - connectors : string[]
+  - filters : json
+  - enabled : bool
+  - next_run_at : datetime
+  --
+  + describe() : string
+  + run_now() : ScrapingJob
+  + toggle(enabled : bool) : void
+}
+class ScrapingJob {
+  - id : UUID
+  - trigger : manual | scheduled
+  - status : string
+  - filters : json
+  - items_found : int
+  - items_ingested : int
+  - items_duplicate : int
+  --
+  + progress() : float
+  + derive_status() : string
+  + cancel() : void
+}
+class ConnectorRun {
+  - id : UUID
+  - connector_key : string
+  - status : string
+  - pages_fetched : int
+  - items_ingested : int
+  - error_type : string
+  --
+  + run() : list<Avis>
+  + record_outcome(outcome) : void
+}
+class Tender {
+  - id : UUID
+  - title : string
+  - buyer : string
+  - reference : string
+  - country : string
+  - deadline : datetime
+  - estimated_budget : decimal
+  - canonical_url : string
+  - extracted_text : text
+  - pipeline_state : string
+  - relevance_score : float
+  - relevance_band : string
+  --
+  + days_until_deadline() : float
+  + extract_text() : string
+  + score() : TenderScore
+  + candidates() : list<CV>
+}
+class TenderDocument {
+  - id : UUID
+  - name : string
+  - storage_key : string
+  - content_type : string
+  - status : string
+  --
+  + download() : bytes
+  + presigned_url() : string
+}
+class TenderScore {
+  - id : UUID
+  - profile_version : string
+  - score : float
+  - band : string
+  - breakdown : json
+  - weights : json
+  --
+  + explain() : json
+}
+class DuplicateRecord {
+  - id : UUID
+  - strategy : string
+  - similarity : float
+  --
+  + evidence() : json
+}
+class Notification {
+  - id : UUID
+  - channel : in_app | email
+  - status : string
+  - subject : string
+  - read_at : datetime
+  --
+  + send() : void
+  + mark_read() : void
+}
+class UserPreference {
+  - user_id : string
+  - email : string
+  - keywords : string[]
+  - countries : string[]
+  - min_relevance_band : string
+  - max_notifications_per_day : int
+  --
+  + matches(tender : Tender) : bool
+}
+class CV {
+  - id : UUID
+  - original_filename : string
+  - storage_key : string
+  - sha256 : string
+  - display_name : string
+  - headline : string
+  - extracted_text : text
+  - extraction_status : string
+  --
+  + extract_text() : string
+  + index_passages() : int
+  + presigned_url() : string
+}
+class CVProfile {
+  - age : int
+  - experience_years : int
+  - education : string
+  - certifications : string[]
+  - languages : string[]
+  - skills : string[]
+  --
+  + structure(text : string) : CVProfile
+  + satisfies(filters) : bool
+}
+class ExecutionLog {
+  - id : bigint
+  - ts : datetime
+  - event : string
+  - stage : string
+  - correlation_id : string
+  - context : json
+  --
+  + record_event(event, context) : void
+  + record_error(error, context) : void
+}
+
+Schedule "0..1" -- "0..*" ScrapingJob : déclenche >
+ScrapingJob "1" *-- "1..*" ConnectorRun : se répartit en >
+Source "1" -- "0..*" ConnectorRun : exécute <
+Source "0..1" -- "0..*" Tender : découvre >
+Tender "1" *-- "0..*" TenderDocument : contient >
+Tender "1" *-- "0..*" TenderScore : est évalué par >
+Tender "0..1" -- "0..*" DuplicateRecord : absorbe >
+Tender "0..1" -- "0..*" Notification : annonce <
+UserPreference "1" -- "0..*" Notification : cible >
+CV "1" *-- "0..1" CVProfile : est décrit par >
+@enduml
